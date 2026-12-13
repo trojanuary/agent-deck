@@ -1,0 +1,520 @@
+import Foundation
+
+/// Adds (or removes) Agent Deck's hook to each agent's own hook settings file.
+/// Our entries are recognised by the executable and hook arguments. Other commands in
+/// those files is left as it is. A one-time backup is written next to each file.
+enum HookInstaller {
+    /// Use the absolute path so hooks do not depend on the shell’s PATH.
+    /// When this code runs inside another program (the test runner), point at the installed app.
+    static var executable: String {
+        if let path = runningExecutable, path.hasSuffix("/AgentDeck") { return path }
+        return "/Applications/AgentDeck.app/Contents/MacOS/AgentDeck"
+    }
+    static var runningExecutable = Bundle.main.executablePath   // tests change it
+
+    /// True when the app runs from a place that goes away when it quits: the open disk image, or the
+    /// read-only copy macOS makes of a downloaded app nobody moved in Finder ("App Translocation").
+    /// Hooks must never point there, so nothing is connected until the app is moved.
+    static var runsFromTemporaryPlace: Bool {
+        executable.contains("/AppTranslocation/")
+            || (try? URL(fileURLWithPath: executable).resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true
+    }
+
+    static let moveAppFirst = "Agent Deck is running from a temporary place, so agents can't be connected yet. Quit it, drag AgentDeck into Applications in Finder, and open it from there."
+
+    private static func requireLastingPlace() throws {
+        if runsFromTemporaryPlace { throw InstallError(errorDescription: moveAppFirst) }
+    }
+
+    static let codexSignInFirst = "Codex isn't signed in on this Mac yet. Run codex in Terminal, sign in, then click Connect again."
+
+    struct InstallError: LocalizedError {
+        let errorDescription: String?
+    }
+
+    // StopFailure: a turn that ends on an API error (rate limit, sign-in, server) sends it instead of Stop.
+    static let claudeEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
+                               "Notification", "PermissionRequest", "Stop", "StopFailure", "SessionEnd"]
+    static let codexEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
+                              "PermissionRequest", "Stop", "Interrupt", "SessionEnd"]
+    // Antigravity's official hook events. Hooks run locally; nothing here contacts Google.
+    static let agyEvents = ["SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "PostInvocation", "Stop"]
+
+    // MARK: Files
+
+    static var claudeSettings: String { Paths.home + "/.claude/settings.json" }
+    static var agyHooks: String { Paths.home + "/.gemini/config/hooks.json" }
+    /// The Antigravity CLI's settings. Agent Deck only sets its documented `statusLine` there.
+    static var agyCLISettings: String { Paths.home + "/.gemini/antigravity-cli/settings.json" }
+    static func codexHooks(_ home: String) -> String { home + "/hooks.json" }
+    static var opencodePlugin: String { Paths.home + "/.config/opencode/plugins/agentdeck.js" }
+
+    /// opencode's official plugin hook: a small file opencode loads at start. On opencode's own
+    /// events (busy, idle, error, permission asked/answered, session deleted) it runs
+    /// `AgentDeck hook opencode`, like the other agents' hooks. It never changes anything in opencode.
+    static var opencodePluginSource: String {
+        """
+        // Agent Deck: tells the Agent Deck menu bar app what opencode is doing.
+        // It only reports status to Agent Deck on this Mac and never changes anything in opencode.
+        // Remove it from Agent Deck's Settings, or delete this file.
+        const AGENT_DECK = \(jsonString(executable));
+        const EVENTS = {
+          "session.created": "SessionStart",
+          "session.idle": "Stop",
+          "session.error": "Stop",
+          "session.deleted": "SessionEnd",
+          "permission.asked": "PermissionRequest",
+          "permission.updated": "PermissionRequest",
+          "permission.replied": "PostToolUse",
+        };
+
+        export const AgentDeck = async ({ directory }) => ({
+          event: async ({ event }) => {
+            const p = event.properties ?? {};
+            let name = EVENTS[event.type];
+            if (event.type === "session.status") name = p.status?.type === "idle" ? "Stop" : "UserPromptSubmit";
+            const session = p.sessionID ?? p.info?.id;
+            if (!name || !session) return;
+            const payload = {
+              hook_event_name: name, session_id: session, cwd: p.info?.directory ?? directory,
+              tool_name: p.permission ?? p.type, message: p.title,
+            };
+            try {
+              Bun.spawn([AGENT_DECK, "hook", "opencode"], {
+                stdin: new Blob([JSON.stringify(payload)]), stdout: "ignore", stderr: "ignore",
+              });
+            } catch {}
+          },
+        });
+
+        """
+    }
+
+    private static func jsonString(_ s: String) -> String {
+        String(decoding: try! JSONSerialization.data(withJSONObject: [s]), as: UTF8.self).dropFirst().dropLast().description
+    }
+
+    static var codexHomes: [String] {
+        let items = (try? FileManager.default.contentsOfDirectory(atPath: Paths.home)) ?? []
+        return items.filter { $0 == ".codex" || $0.hasPrefix(".codex-") }
+            .map { Paths.home + "/" + $0 }
+            .filter { FileManager.default.fileExists(atPath: $0 + "/auth.json") }
+            .sorted()
+    }
+
+    // MARK: Status
+
+    static func isInstalled(_ agent: AgentKind) -> Bool {
+        switch agent {
+        case .claude: return hasHook(claudeSettings, agent: .claude)
+        case .codex: return !codexHomes.isEmpty && codexHomes.allSatisfy { hasHook(codexHooks($0), agent: .codex) }
+        case .agy: return (try? readJSON(agyHooks))?["agent-deck"] != nil && ownsStatusLine(agyCLISettings, suffix: "statusline agy")
+        case .opencode: return ownsPlugin
+        }
+    }
+
+    /// Agents the user connected through Agent Deck. Only these get a "not connected" alert when
+    /// their hooks go missing (an agent update can wipe them). An agent nobody connected is left alone.
+    static func wasConnected(_ agent: AgentKind) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: "connectedAgents") ?? []).contains(agent.rawValue)
+    }
+
+    static func setConnected(_ agent: AgentKind, _ on: Bool) {
+        var list = Set(UserDefaults.standard.stringArray(forKey: "connectedAgents") ?? [])
+        if on { list.insert(agent.rawValue) } else { list.remove(agent.rawValue) }
+        UserDefaults.standard.set(list.sorted(), forKey: "connectedAgents")
+    }
+
+    /// Codex only runs hooks after you approve them with /hooks; it then writes
+    /// `[hooks.state."…"] trusted_hash = …` into that home's config.toml.
+    /// Returns the Codex homes where our hooks are installed but not approved, or changed since.
+    /// An approval covers one exact hook. Codex leaves the old one in place when a hook changes, so
+    /// an approval that was given to a different hook (see rememberCodexApprovals) doesn't count.
+    static var codexHomesAwaitingApproval: [String] {
+        let remembered = UserDefaults.standard.dictionary(forKey: codexApprovalsKey) as? [String: String] ?? [:]
+        return codexHomes.filter { home in
+            guard hasHook(codexHooks(home), agent: .codex) else { return false }
+            let approvals = codexApprovals(home)
+            // Not every event needs one: an older Codex may not know them all.
+            return approvals.isEmpty || approvals.contains { remembered[$0.hash] != nil && remembered[$0.hash] != $0.hook }
+        }
+    }
+
+    private static let codexApprovalsKey = "codexApprovals"
+
+    /// Notes which hook each approval was given to. Called before our Codex hooks are changed or
+    /// removed, so the approval isn't mistaken for one of the new hooks.
+    private static func rememberCodexApprovals(_ home: String) {
+        var remembered = UserDefaults.standard.dictionary(forKey: codexApprovalsKey) as? [String: String] ?? [:]
+        for approval in codexApprovals(home) where remembered[approval.hash] == nil { remembered[approval.hash] = approval.hook }
+        UserDefaults.standard.set(remembered, forKey: codexApprovalsKey)
+    }
+
+    /// The approvals config.toml holds for our hooks in one Codex home, each with the hook now in its
+    /// place. Codex files them under "<hooks.json>:<event>:<group>:<handler>", like "…:pre_tool_use:0:0".
+    private static func codexApprovals(_ home: String) -> [(hash: String, hook: String)] {
+        guard let config = try? String(contentsOfFile: home + "/config.toml", encoding: .utf8),
+              let hooks = (try? readJSON(codexHooks(home)))?["hooks"] as? [String: Any] else { return [] }
+        let files = Set([codexHooks(home), URL(fileURLWithPath: codexHooks(home)).resolvingSymlinksInPath().path])
+        var found: [(hash: String, hook: String)] = []
+        for (event, value) in hooks {
+            let name = event.replacingOccurrences(of: "([a-z])([A-Z])", with: "$1_$2", options: .regularExpression).lowercased()
+            for (g, group) in (value as? [[String: Any]] ?? []).enumerated() {
+                for (h, handler) in (group["hooks"] as? [[String: Any]] ?? []).enumerated() {
+                    guard let command = handler["command"] as? String, ourHook(command) else { continue }
+                    let hook = "\(name) \(group["matcher"] ?? "") \(handler["timeout"] ?? "") \(command)"
+                    for file in files {
+                        if let hash = trustedHash(in: config, key: "\(file):\(name):\(g):\(h)") { found.append((hash, hook)); break }
+                    }
+                }
+            }
+        }
+        return found
+    }
+
+    /// The `trusted_hash` that follows a quoted key in config.toml, before the next table starts.
+    private static func trustedHash(in config: String, key: String) -> String? {
+        guard let start = config.range(of: key + "\"") ?? config.range(of: key + "'") else { return nil }
+        let rest = config[start.upperBound...]
+        let entry = rest[..<(rest.range(of: "\n[")?.lowerBound ?? rest.endIndex)]
+        guard let match = entry.range(of: "trusted_hash\\s*=\\s*\"[^\"]+\"", options: .regularExpression) else { return nil }
+        return entry[match].split(separator: "\"").last.map(String.init)
+    }
+
+    /// Codex's Settings → Hooks page lists hooks only for projects open in the app, so on a fresh Mac
+    /// it says "No hooks found" and there is no Trust all to click. This asks Codex's own app server
+    /// to trust Agent Deck's hooks in each Codex home that waits for approval: `hooks/list`, then
+    /// `config/batchWrite` with the same `trusted_hash` entries Trust all writes. Other hooks are left
+    /// for you to review. `done` gets an error message, or nil when it worked.
+    static func trustCodexHooks(done: @escaping @MainActor (String?) -> Void) {
+        let homes = codexHomesAwaitingApproval
+        DispatchQueue.global().async {
+            var failure: String?
+            if let cli = Online.codexCLI {
+                for home in homes {
+                    do {
+                        try withCodexAppServer(cli: cli, home: home) { call in
+                            let edits = codexTrustEdits(try call("hooks/list", [:]))
+                            if !edits.isEmpty { _ = try call("config/batchWrite", ["edits": edits, "reloadUserConfig": true]) }
+                        }
+                    } catch {
+                        failure = "Couldn't approve the hooks in \(home): \(error.localizedDescription)"
+                    }
+                }
+            } else {
+                failure = "Codex's command line tool wasn't found. In Codex, open a project, then Settings → Hooks → Trust all."
+            }
+            let message = failure
+            Task { @MainActor in done(message) }
+        }
+    }
+
+    /// From a `hooks/list` answer, the config edits that trust Agent Deck's own hooks not trusted yet.
+    static func codexTrustEdits(_ hooksList: Any) -> [[String: Any]] {
+        let entries = (hooksList as? [String: Any])?["data"] as? [[String: Any]] ?? []
+        return entries.flatMap { $0["hooks"] as? [[String: Any]] ?? [] }.compactMap { hook in
+            guard ourHook(hook["command"] as? String), ["untrusted", "modified"].contains(hook["trustStatus"] as? String),
+                  let key = hook["key"] as? String, let hash = hook["currentHash"] as? String else { return nil }
+            let escaped = key.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            return ["keyPath": "hooks.state.\"\(escaped)\".trusted_hash", "value": hash, "mergeStrategy": "replace"]
+        }
+    }
+
+    struct CodexError: LocalizedError {
+        let errorDescription: String?
+    }
+
+    /// Starts `codex app-server` for one Codex home and lets `talk` send requests to it, each
+    /// waiting for its answer. Closes it afterwards, or after 20 seconds if it hangs.
+    private static func withCodexAppServer(cli: String, home: String,
+                                           _ talk: ((String, [String: Any]) throws -> Any) throws -> Void) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: cli)
+        process.arguments = ["app-server"]
+        process.environment = ProcessInfo.processInfo.environment.merging(["CODEX_HOME": home]) { $1 }
+        let input = Pipe(), output = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 20) { if process.isRunning { process.terminate() } }
+        defer {
+            try? input.fileHandleForWriting.close()
+            process.waitUntilExit()
+        }
+
+        var buffer = Data(), lastID = 0
+        func send(_ message: [String: Any]) throws {
+            input.fileHandleForWriting.write(try JSONSerialization.data(withJSONObject: message, options: .withoutEscapingSlashes) + Data([0x0A]))
+        }
+        func call(_ method: String, _ params: [String: Any]) throws -> Any {
+            lastID += 1
+            try send(["id": lastID, "method": method, "params": params])
+            // Read lines until the answer to this request (Codex may send other notices first).
+            while true {
+                while let newline = buffer.firstIndex(of: 0x0A) {
+                    let line = buffer[..<newline]
+                    buffer = Data(buffer[buffer.index(after: newline)...])
+                    guard let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                          json["id"] as? Int == lastID else { continue }
+                    if let result = json["result"] { return result }
+                    throw CodexError(errorDescription: (json["error"] as? [String: Any])?["message"] as? String ?? "Codex refused \(method).")
+                }
+                let chunk = output.fileHandleForReading.availableData
+                if chunk.isEmpty { throw CodexError(errorDescription: "Codex stopped before answering.") }
+                buffer.append(chunk)
+            }
+        }
+
+        _ = try call("initialize", ["clientInfo": ["name": "agent_deck", "title": "Agent Deck", "version": "1.0"]])
+        try send(["method": "initialized", "params": [:] as [String: Any]])
+        try talk(call)
+    }
+
+    /// Claude Code runs new hooks without asking, so when Agent Deck listens to a new event (or the
+    /// app moved), installed Claude hooks are brought up to date at launch, with nothing for you to do.
+    /// Codex is left alone: it would ask you to approve the changed hooks again.
+    static func updateClaudeHooksIfNeeded() {
+        guard !runsFromTemporaryPlace, isInstalled(.claude), let json = try? readJSON(claudeSettings) else { return }
+        let hooks = json["hooks"] as? [String: Any] ?? [:]
+        let command = "\(quote(executable)) hook claude"
+        let upToDate = claudeEvents.allSatisfy { event in
+            (hooks[event] as? [[String: Any]] ?? []).contains { group in
+                (group["hooks"] as? [[String: Any]] ?? []).contains { $0["command"] as? String == command }
+            }
+        }
+        if !upToDate { try? install(.claude) }
+    }
+
+    // MARK: Install / remove
+
+    static func install(_ agent: AgentKind) throws {
+        try requireLastingPlace()
+        switch agent {
+        case .claude:
+            var json = try readJSON(claudeSettings)
+            json["hooks"] = addingOurs(to: json["hooks"] as? [String: Any] ?? [:], events: claudeEvents, command: "\(quote(executable)) hook claude")
+            try writeJSON(json, to: claudeSettings)
+        case .codex:
+            if codexHomes.isEmpty { throw InstallError(errorDescription: codexSignInFirst) }
+            // Every file is read before any is written, so a broken one leaves them all as they were.
+            let files = try codexHomes.map { ($0, try readJSON(codexHooks($0))) }
+            for (home, var json) in files {
+                rememberCodexApprovals(home)
+                json["hooks"] = addingOurs(to: json["hooks"] as? [String: Any] ?? [:], events: codexEvents,
+                                           command: "\(quote(executable)) hook codex --home \(quote(home))")
+                try writeJSON(json, to: codexHooks(home))
+            }
+        case .agy:
+            _ = try readJSON(agyCLISettings)   // a broken settings file stops it before anything is written
+            var json = try readJSON(agyHooks)
+            var ours: [String: Any] = [:]
+            for event in agyEvents {
+                let handler: [String: Any] = ["type": "command", "command": "\(quote(executable)) hook agy", "timeout": 5]
+                ours[event] = event.contains("ToolUse") ? [["matcher": "*", "hooks": [handler]]] : [handler]
+            }
+            json["agent-deck"] = ours
+            try writeJSON(json, to: agyHooks)
+            try installAgyStatusline()
+        case .opencode:
+            try FileManager.default.createDirectory(atPath: (opencodePlugin as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: opencodePlugin), !ownsPlugin { throw CocoaError(.fileWriteFileExists) }
+            try opencodePluginSource.write(toFile: opencodePlugin, atomically: true, encoding: .utf8)
+        }
+        setConnected(agent, true)
+    }
+
+    static func uninstall(_ agent: AgentKind) throws {
+        switch agent {
+        case .claude:
+            guard hasHook(claudeSettings, agent: .claude) else { return }
+            var json = try readJSON(claudeSettings)
+            json["hooks"] = removingOurs(from: json["hooks"] as? [String: Any] ?? [:])
+            try writeJSON(json, to: claudeSettings)
+        case .codex:
+            for home in codexHomes where FileManager.default.fileExists(atPath: codexHooks(home)) {
+                var json = try readJSON(codexHooks(home))
+                rememberCodexApprovals(home)
+                json["hooks"] = removingOurs(from: json["hooks"] as? [String: Any] ?? [:])
+                try writeJSON(json, to: codexHooks(home))
+            }
+        case .agy:
+            var json = try readJSON(agyHooks)
+            if json.removeValue(forKey: "agent-deck") != nil { try writeJSON(json, to: agyHooks) }
+            try uninstallAgyStatusline()
+        case .opencode:
+            if ownsPlugin { try FileManager.default.removeItem(atPath: opencodePlugin) }
+        }
+        setConnected(agent, false)
+    }
+
+    // MARK: Claude status line (gives exact 5-hour and weekly limits)
+
+    static var statuslineInstalled: Bool {
+        ownsStatusLine(claudeSettings, suffix: "statusline")
+    }
+
+    static func installStatusline() throws {
+        try requireLastingPlace()
+        var json = try readJSON(claudeSettings)
+        // Keep the user's own status line running through ours.
+        if let old = (json["statusLine"] as? [String: Any])?["command"] as? String, !ours(old, suffix: "statusline") {
+            try old.write(to: Paths.statuslinePassthrough, atomically: true, encoding: .utf8)
+        }
+        var line = json["statusLine"] as? [String: Any] ?? [:]
+        line["type"] = "command"
+        line["command"] = "\(quote(executable)) statusline"
+        json["statusLine"] = line
+        try writeJSON(json, to: claudeSettings)
+    }
+
+    // MARK: Antigravity CLI status line (gives its quota; see HookCLI.runAgyStatusline)
+
+    /// Sets agy's documented `statusLine` command to ours. Your own command keeps running through
+    /// ours; with none, agy's built-in status line stays (stack_with_default) and ours prints nothing.
+    static func installAgyStatusline() throws {
+        var json = try readJSON(agyCLISettings)
+        var line = json["statusLine"] as? [String: Any] ?? ["stack_with_default": true]
+        if let old = line["command"] as? String, !ours(old, suffix: "statusline agy") {
+            try old.write(to: Paths.agyStatuslinePassthrough, atomically: true, encoding: .utf8)
+        }
+        line["type"] = "command"
+        line["command"] = "\(quote(executable)) statusline agy"
+        json["statusLine"] = line
+        try writeJSON(json, to: agyCLISettings)
+    }
+
+    static func uninstallAgyStatusline() throws {
+        var json = try readJSON(agyCLISettings)
+        guard var line = json["statusLine"] as? [String: Any], ours(line["command"] as? String, suffix: "statusline agy") else { return }
+        if let old = try? String(contentsOf: Paths.agyStatuslinePassthrough), !old.isEmpty {
+            line["command"] = old
+            json["statusLine"] = line
+        } else {
+            json["statusLine"] = nil
+        }
+        try writeJSON(json, to: agyCLISettings)
+        try? FileManager.default.removeItem(at: Paths.agyStatuslinePassthrough)
+    }
+
+    static func uninstallStatusline() throws {
+        var json = try readJSON(claudeSettings)
+        guard var line = json["statusLine"] as? [String: Any], ours(line["command"] as? String, suffix: "statusline") else { return }
+        if let old = try? String(contentsOf: Paths.statuslinePassthrough), !old.isEmpty {
+            line["command"] = old
+            json["statusLine"] = line
+        } else {
+            json["statusLine"] = nil
+        }
+        try writeJSON(json, to: claudeSettings)
+        try? FileManager.default.removeItem(at: Paths.statuslinePassthrough)
+    }
+
+    // MARK: Helpers
+
+    /// Claude and Codex share this shape: { "Event": [ { "matcher": "*", "hooks": [ {type, command} ] } ] }
+    static func addingOurs(to hooks: [String: Any], events: [String], command: String) -> [String: Any] {
+        var hooks = removingOurs(from: hooks)
+        for event in events {
+            var groups = hooks[event] as? [[String: Any]] ?? []
+            // Permission hooks may wait for an answer from the popover, so give them longer.
+            // Codex refuses SessionEnd and Interrupt hooks with a timeout above 3 seconds.
+            let timeout = switch event {
+            case "PermissionRequest": 120
+            case "SessionEnd", "Interrupt": 3
+            default: 5
+            }
+            var group: [String: Any] = ["hooks": [["type": "command", "command": command, "timeout": timeout]]]
+            if event.contains("ToolUse") || event == "PermissionRequest" { group["matcher"] = "*" }
+            groups.append(group)
+            hooks[event] = groups
+        }
+        return hooks
+    }
+
+    static func removingOurs(from hooks: [String: Any]) -> [String: Any] {
+        var result: [String: Any] = [:]
+        for (event, value) in hooks {
+            guard let groups = value as? [[String: Any]] else { result[event] = value; continue }
+            let kept = groups.compactMap { group -> [String: Any]? in
+                var group = group
+                guard let original = group["hooks"] as? [[String: Any]] else { return group }
+                let handlers = original.filter { !ourHook($0["command"] as? String) }
+                if handlers.count == original.count { return group }
+                if handlers.isEmpty { return nil }
+                group["hooks"] = handlers
+                return group
+            }
+            if !kept.isEmpty { result[event] = kept }
+        }
+        return result
+    }
+
+    private static func quote(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    private static func ours(_ command: String?, suffix: String) -> Bool {
+        guard let command, command.hasPrefix("'/"), command.hasSuffix("/AgentDeck' " + suffix) else { return false }
+        let path = String(command.dropLast(suffix.count + 1))
+        return quote(String(path.dropFirst().dropLast()).replacingOccurrences(of: "'\\''", with: "'")) == path
+    }
+
+    private static func ourHook(_ command: String?) -> Bool {
+        guard let command else { return false }
+        if ours(command, suffix: "hook claude") { return true }
+        guard let split = command.range(of: " hook codex --home ") else { return false }
+        let home = String(command[split.upperBound...])
+        guard home.hasPrefix("'/"), home.hasSuffix("'"),
+              quote(String(home.dropFirst().dropLast()).replacingOccurrences(of: "'\\''", with: "'")) == home else { return false }
+        return ours(command, suffix: "hook codex --home " + home)
+    }
+
+    private static func hasHook(_ path: String, agent: AgentKind) -> Bool {
+        guard let json = try? readJSON(path), let hooks = json["hooks"] as? [String: Any] else { return false }
+        return hooks.values.contains { value in
+            (value as? [[String: Any]] ?? []).contains { group in
+                (group["hooks"] as? [[String: Any]] ?? []).contains { handler in
+                    guard let command = handler["command"] as? String else { return false }
+                    return ourHook(command) && command.contains(" hook \(agent.rawValue)")
+                }
+            }
+        }
+    }
+
+    private static func ownsStatusLine(_ path: String, suffix: String) -> Bool {
+        guard let json = try? readJSON(path), let line = json["statusLine"] as? [String: Any] else { return false }
+        return ours(line["command"] as? String, suffix: suffix)
+    }
+
+    private static var ownsPlugin: Bool {
+        (try? String(contentsOfFile: opencodePlugin, encoding: .utf8))?.hasPrefix("// Agent Deck: tells the Agent Deck menu bar app what opencode is doing.") == true
+    }
+
+    private static func readJSON(_ path: String) throws -> [String: Any] {
+        guard FileManager.default.fileExists(atPath: path) else { return [:] }
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        if (path == claudeSettings || path == agyCLISettings), let line = json["statusLine"], !(line is [String: Any]) {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        if (path == claudeSettings || (path.hasSuffix("/hooks.json") && path != agyHooks)), let raw = json["hooks"] {
+            guard let hooks = raw as? [String: Any] else { throw CocoaError(.fileReadCorruptFile) }
+            for (name, groups) in hooks where claudeEvents.contains(name) || codexEvents.contains(name) {
+                guard groups is [[String: Any]] else { throw CocoaError(.fileReadCorruptFile) }
+            }
+        }
+        return json
+    }
+
+    private static func writeJSON(_ json: [String: Any], to path: String) throws {
+        let fm = FileManager.default
+        let backup = path + ".agentdeck-backup"
+        if fm.fileExists(atPath: path), !fm.fileExists(atPath: backup) { try fm.copyItem(atPath: path, toPath: backup) }
+        try fm.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        let data = try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        try data.write(to: URL(fileURLWithPath: path), options: .atomic)
+    }
+}

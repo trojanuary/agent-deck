@@ -1,0 +1,428 @@
+import Foundation
+
+/// Everything Agent Deck sends over the network is in this file, and a test fails if networking
+/// appears anywhere else. Each request is a read-only GET made the same way the agent's own app
+/// or CLI makes it, with the login that app already has:
+///
+///     GET https://api.anthropic.com/api/oauth/usage    Claude limits (what Claude Code's /usage asks)
+///     GET https://api.anthropic.com/v1/code/sessions   Claude cloud sessions (what the Claude app's Code tab lists)
+///     GET https://api.anthropic.com/v1/code/sessions/<id>   one Claude project thread, which that list leaves out
+///     codex app-server  (account/rateLimits/read)      Codex limits, asked through Codex's own
+///                                                      app server, the way the Codex app asks
+///     codex cloud list --json                          Codex cloud tasks, asked through Codex's own
+///                                                      CLI, so Agent Deck never reads Codex's login
+///
+/// - The Claude Code login is read from the macOS keychain item "Claude Code-credentials" (or
+///   ~/.claude/.credentials.json) for each request, and never saved, logged or sent anywhere else.
+///   It is never refreshed or changed. If it has expired, we wait until Claude Code renews it.
+/// - Limits: at most every 10 minutes on its own. Cloud sessions: at most every 2 minutes.
+///   The ↻ button can ask sooner, but never more than every 30 seconds. After a
+///   "too many requests" answer each request waits an hour.
+/// - On/off switches: Settings → "Live Claude usage" and "Cloud sessions".
+/// - Account risk: Anthropic's policy says a Pro/Max login shouldn't be used by other tools.
+///   See docs/privacy.md ("Going online: exactly what it does").
+enum Online {
+    static let claudeUsageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
+    static let claudeSessionsURL = URL(string: "https://api.anthropic.com/v1/code/sessions?limit=50")!
+    static let claudeSessionURL = "https://api.anthropic.com/v1/code/sessions/"
+
+    /// The web page of a cloud session, for "Open".
+    static func webPage(of session: Session) -> URL? {
+        switch session.agent {
+        case .claude: URL(string: "https://claude.ai/code/\(session.id)")
+        case .codex: URL(string: "https://chatgpt.com/codex/tasks/\(session.id)")
+        default: nil
+        }
+    }
+
+    // MARK: Claude limits
+
+    /// Fetches the limits and hands them to `done` on the main thread. Does nothing if it's too soon.
+    /// `now` is the refresh button: it may ask sooner than every 10 minutes.
+    /// `expired` runs when Claude Code's sign-in has run out (or Anthropic says it's no good),
+    /// so the card can say why it isn't updating. Nothing is sent with an expired sign-in.
+    @MainActor
+    static func fetchClaudeUsage(now: Bool = false, expired: @escaping @MainActor () -> Void = {},
+                                 done: @escaping @MainActor ([UsageWindow]) -> Void) {
+        guard tooSoon("usage", every: now ? 30 : 10 * 60) == false else { return }
+        guard let token = accessToken() else { if claudeSignInExpired { expired() }; return }
+        var request = URLRequest(url: claudeUsageURL, timeoutInterval: 15)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        get(request, name: "usage") { json, status in
+            if status == 401 { expired() }
+            (json as? [String: Any]).map { Store.parseClaudeWindows($0) }.map(done)
+        }
+    }
+
+    // MARK: Claude cloud sessions
+
+    /// A cloud session as Agent Deck shows it.
+    struct CloudSession: Equatable {
+        var id, title, repo: String
+        var status: SessionStatus
+        var created, lastActivity: Date
+        var remoteControl = false   // Remote Control on a Claude Code running on some computer
+        var report = ""             // Anthropic's one-line note on where it stands after its latest turn
+    }
+
+    /// Fetches your recent cloud sessions (the Code tab's list). Does nothing if it's too soon.
+    @MainActor
+    static func fetchClaudeCloudSessions(now: Bool = false, done: @escaping @MainActor ([CloudSession]) -> Void) {
+        guard tooSoon("claudeCloud", every: now ? 30 : 2 * 60) == false, let token = accessToken() else { return }
+        get(claudeRequest(claudeSessionsURL, token: token), name: "claudeCloud") { json, _ in
+            if let json { done(parseClaudeCloudSessions(json)) }
+        }
+    }
+
+    /// Fetches Claude project threads one by one, by id. The list above leaves them out, but each
+    /// one can still be asked for by its id, which the Claude app keeps on this Mac (see
+    /// ClaudeApp.projectSpaces). Same login, headers and limits as the list. `done` runs once per thread found.
+    @MainActor
+    static func fetchClaudeProjectThreads(ids: [String], now: Bool = false, done: @escaping @MainActor (CloudSession) -> Void) {
+        guard !ids.isEmpty, tooSoon("claudeThreads", every: now ? 30 : 2 * 60) == false, let token = accessToken() else { return }
+        for id in ids {
+            guard let url = URL(string: claudeSessionURL + id) else { continue }
+            get(claudeRequest(url, token: token), name: "claudeThreads") { json, _ in
+                // The answer is one session, wrapped in "response_shape".
+                let item = (json as? [String: Any]).map { $0["response_shape"] ?? $0 }
+                guard let item, var thread = parseClaudeCloudSessions([item]).first else { return }
+                thread.id = id   // as the Claude app names it, whichever prefix the answer uses
+                let summary = (item as? [String: Any])?["post_turn_summary"] as? [String: Any] ?? [:]
+                // The Claude app's own records call it status_detail; other answers use needs_action / recent_action.
+                let report = ["status_detail", "needs_action", "recent_action"].lazy.compactMap { summary[$0] as? String }.first { !$0.isEmpty } ?? ""
+                thread.report = report.split(separator: "\n").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""   // first line only
+                done(thread)
+            }
+        }
+    }
+
+    /// A GET with Claude Code's login and the headers the Claude app sends for its session list.
+    private static func claudeRequest(_ url: URL, token: String) -> URLRequest {
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        request.setValue("ccr-byoc-2025-07-29", forHTTPHeaderField: "anthropic-beta")
+        request.setValue("ccr", forHTTPHeaderField: "anthropic-client-feature")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let org = claudeOrganization() { request.setValue(org, forHTTPHeaderField: "x-organization-uuid") }
+        return request
+    }
+
+    /// Reads the list answer. Status: archived or failed = stopped, waiting for you = needs you,
+    /// running = working, otherwise finished (stopped after 2 quiet hours). Where Anthropic sorts the
+    /// session itself (status_bucket: working, blocked, review_ready, completed, failed), that wins.
+    static func parseClaudeCloudSessions(_ json: Any, now: Date = Date()) -> [CloudSession] {
+        let dict = json as? [String: Any]
+        let items = (json as? [[String: Any]]) ?? (dict?["data"] as? [[String: Any]]) ?? (dict?["sessions"] as? [[String: Any]]) ?? []
+        return items.compactMap { item in
+            guard let id = item["id"] as? String else { return nil }
+            let meta = item["external_metadata"] as? [String: Any] ?? [:]
+            let state = "\(item["status"] ?? "")".lowercased()
+            let worker = "\(item["worker_status"] ?? "")".lowercased()
+            let last = date(item["last_event_at"]) ?? date(item["updated_at"]) ?? now
+            let bucket = "\(item["status_bucket"] ?? "")".lowercased()
+            let status: SessionStatus =
+                state.contains("archived") || state.contains("failed") || bucket.hasSuffix("failed") ? .stopped
+                : bucket.hasSuffix("blocked") ? .needsYou
+                : bucket.hasSuffix("working") ? .working
+                : bucket.hasSuffix("review_ready") ? .finished   // done, waiting for you to look
+                : worker.contains("requires_action") ? .needsYou
+                : worker.contains("running") ? .working
+                : item["connection_status"] as? String == "connected" ? .finished   // Remote Control still attached
+                : item["connection_status"] as? String == "disconnected" ? .stopped
+                : now.timeIntervalSince(last) > 2 * 3600 ? .stopped : .finished
+            let title = (item["title"] as? String) ?? (meta["title"] as? String) ?? ""
+            // The repo ("owner/name") is in config.outcomes[].git_info, or the key of current_branches.
+            let outcomes = (item["config"] as? [String: Any])?["outcomes"] as? [[String: Any]] ?? []
+            let gitRepo = outcomes.compactMap { ($0["git_info"] as? [String: Any])?["repo"] as? String }.first
+            let branchRepo = (meta["current_branches"] as? [String: Any])?.keys.first
+            let repo = gitRepo ?? branchRepo ?? (meta["repo"] as? String) ?? ""
+            return CloudSession(id: id, title: title, repo: repo, status: status,
+                                created: date(item["created_at"]) ?? last, lastActivity: last,
+                                remoteControl: item["environment_kind"] as? String == "bridge")
+        }
+    }
+
+    // MARK: Codex cloud tasks
+
+    /// Where the Codex CLI usually is. The app's own copy comes first.
+    /// With a fake home (tests), only the fake home's ~/.local/bin/codex counts.
+    static var codexCLI: String? {
+        let places = Paths.homeIsFake ? [Paths.home + "/.local/bin/codex"]
+            : ["/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+               Paths.home + "/.local/bin/codex", "/opt/homebrew/bin/codex", "/usr/local/bin/codex"]
+        return places.first { path in
+            var isFolder: ObjCBool = false
+            return FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && !isFolder.boolValue
+                && FileManager.default.isExecutableFile(atPath: path)
+        }
+    }
+
+    /// Runs `codex cloud list --json` for one Codex login folder and hands back its tasks.
+    @MainActor
+    /// `done` gets the tasks, or nil and whether the failure was an expired login.
+    static func fetchCodexCloudTasks(home: String, now: Bool = false, done: @escaping @MainActor ([CloudSession]?, _ signInNeeded: Bool) -> Void) {
+        guard tooSoon("codexCloud " + home, every: now ? 30 : 2 * 60) == false, let cli = codexCLI else { return }
+        DispatchQueue.global().async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: cli)
+            process.arguments = ["cloud", "list", "--json", "--limit", "20"]
+            process.environment = ProcessInfo.processInfo.environment.merging(["CODEX_HOME": home]) { $1 }
+            let output = Pipe(), errors = Pipe()
+            process.standardOutput = output
+            process.standardError = errors
+            guard (try? process.run()) != nil else { return }
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            let errorText = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).lowercased()
+            process.waitUntilExit()
+            let json = process.terminationStatus == 0 ? try? JSONSerialization.jsonObject(with: data) : nil
+            let signIn = json == nil && (errorText.contains("401") || errorText.contains("sign in") || errorText.contains("log in"))
+            Task { @MainActor in done(json.map { parseCodexCloudTasks($0) }, signIn) }
+        }
+    }
+
+    /// Reads `codex cloud list --json`. Status: archived = stopped, still running = working,
+    /// done with a result you haven't looked at = needs you, done = finished.
+    static func parseCodexCloudTasks(_ json: Any, now: Date = Date()) -> [CloudSession] {
+        let dict = json as? [String: Any]
+        let items = (json as? [[String: Any]]) ?? (dict?["items"] as? [[String: Any]]) ?? (dict?["tasks"] as? [[String: Any]]) ?? []
+        return items.compactMap { item in
+            guard let id = item["id"] as? String else { return nil }
+            let state = "\(item["status"] ?? "") \(item["task_status_display"] ?? "") \(item["turn_status"] ?? "")".lowercased()
+            let last = date(item["updated_at"]) ?? now
+            let status: SessionStatus =
+                item["archived"] as? Bool == true ? .stopped
+                : ["progress", "running", "pending", "queued"].contains(where: state.contains) ? .working
+                : item["has_unread_turn"] as? Bool == true ? .needsYou
+                : now.timeIntervalSince(last) > 2 * 3600 ? .stopped : .finished
+            let repo = (item["environment_label"] as? String) ?? (item["environment"] as? String) ?? ""
+            return CloudSession(id: id, title: item["title"] as? String ?? "", repo: repo, status: status,
+                                created: date(item["created_at"]) ?? last, lastActivity: last)
+        }
+    }
+
+    // MARK: Codex limits
+
+    /// Asks Codex's own app server for the current limits of one Codex login folder:
+    /// initialize, then the read-only "account/rateLimits/read", then closes it. `done` gets the
+    /// windows and the plan (e.g. "self_serve_business_prolite"), or nothing if it didn't answer.
+    @MainActor
+    static func fetchCodexLimits(home: String, now: Bool = false, done: @escaping @MainActor ([UsageWindow], String) -> Void) {
+        guard tooSoon("codexLimits " + home, every: now ? 30 : 10 * 60) == false, let cli = codexCLI else { return }
+        DispatchQueue.global().async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: cli)
+            process.arguments = ["app-server"]
+            process.environment = ProcessInfo.processInfo.environment.merging(["CODEX_HOME": home]) { $1 }
+            let input = Pipe(), output = Pipe()
+            process.standardInput = input
+            process.standardOutput = output
+            process.standardError = Pipe()
+            guard (try? process.run()) != nil else { return }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 15) { if process.isRunning { process.terminate() } }
+            let requests = [
+                #"{"method":"initialize","id":0,"params":{"clientInfo":{"name":"agent_deck","title":"Agent Deck","version":"1.0"}}}"#,
+                #"{"method":"initialized","params":{}}"#,
+                #"{"method":"account/rateLimits/read","id":1,"params":{"excludeResetCreditDetails":true}}"#,
+            ]
+            input.fileHandleForWriting.write(Data((requests.joined(separator: "\n") + "\n").utf8))
+
+            // Read lines until the answer to id 1 (it may send other notices first).
+            var buffer = Data(), answer: [String: Any]?
+            while answer == nil {
+                let chunk = output.fileHandleForReading.availableData
+                if chunk.isEmpty { break }
+                buffer.append(chunk)
+                while let newline = buffer.firstIndex(of: 0x0A) {
+                    let line = buffer[..<newline]
+                    buffer = Data(buffer[buffer.index(after: newline)...])
+                    if let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any], json["id"] as? Int == 1 { answer = json }
+                }
+            }
+            try? input.fileHandleForWriting.close()
+            process.waitUntilExit()
+            guard let result = answer?["result"], let parsed = parseCodexLimits(result) else { return }
+            Task { @MainActor in done(parsed.windows, parsed.plan) }
+        }
+    }
+
+    /// Reads the "account/rateLimits/read" answer. Each limit has up to two windows; their
+    /// length names them (300 minutes = "5-hour", 10080 = "Weekly").
+    static func parseCodexLimits(_ result: Any) -> (windows: [UsageWindow], plan: String)? {
+        guard let result = result as? [String: Any], let main = result["rateLimits"] as? [String: Any] else { return nil }
+        let byID = result["rateLimitsByLimitId"] as? [String: [String: Any]] ?? [:]
+        let snapshots = [main] + byID.values.filter { ($0["limitId"] as? String) != (main["limitId"] as? String) }
+        var windows: [UsageWindow] = []
+        for (n, snapshot) in snapshots.enumerated() {
+            let suffix = n == 0 ? "" : " " + ((snapshot["limitName"] as? String) ?? (snapshot["limitId"] as? String) ?? "")
+            for key in ["primary", "secondary"] {
+                guard let w = snapshot[key] as? [String: Any], let used = (w["usedPercent"] as? NSNumber)?.doubleValue else { continue }
+                let minutes = (w["windowDurationMins"] as? NSNumber)?.intValue ?? 0
+                let name = minutes == 300 ? "5-hour" : minutes == 10080 ? "Weekly" : minutes > 0 ? "\(minutes / 60)h" : "Limit"
+                windows.append(UsageWindow(name: name + suffix, usedPercent: used,
+                                           resetsAt: (w["resetsAt"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }))
+            }
+        }
+        return (windows, main["planType"] as? String ?? "")
+    }
+
+    // MARK: Antigravity quota, only when you click refresh
+
+    /// Runs `agy -p /usage`, exactly as you would in a terminal, and hands back the Gemini models'
+    /// windows. Only the refresh buttons call this (never a timer), at most once a minute.
+    /// agy itself asks Google; Agent Deck never reads its login.
+    @MainActor
+    static func fetchAgyUsage(done: @escaping @MainActor ([UsageWindow]) -> Void) {
+        let places = Paths.homeIsFake ? [Paths.home + "/.local/bin/agy"]
+            : [Paths.home + "/.local/bin/agy", "/opt/homebrew/bin/agy", "/usr/local/bin/agy"]
+        guard tooSoon("agyUsage", every: 60) == false,
+              let agy = places.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return }
+        DispatchQueue.global().async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: agy)
+            process.arguments = ["-p", "/usage"]
+            let output = Pipe()
+            process.standardOutput = output
+            process.standardError = Pipe()
+            process.standardInput = FileHandle.nullDevice
+            guard (try? process.run()) != nil else { return }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 30) { if process.isRunning { process.terminate() } }
+            let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            process.waitUntilExit()
+            let windows = parseAgyUsage(text)
+            if !windows.isEmpty { Task { @MainActor in done(windows) } }
+        }
+    }
+
+    /// Reads lines like "Gemini Models<tab>Weekly Limit Remaining<tab>93%<tab>2026-12-13T17:56:22Z"
+    /// (what agy prints without a terminal; in a terminal it aligns with spaces and shows local time
+    /// like "2026-12-13 08:52 PST", which is read too). Only the Gemini models count. A window at
+    /// 100% hasn't started, so its reset time (which just moves with the clock) is left out.
+    static func parseAgyUsage(_ text: String) -> [UsageWindow] {
+        let line = try! NSRegularExpression(pattern: #"^\s*Gemini.*?(Weekly|Five Hour) Limit Remaining\s+(\d+)%\s+(\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d)?Z?)"#,
+                                            options: [.anchorsMatchLines])
+        let format = DateFormatter()
+        format.dateFormat = "yyyy-MM-dd HH:mm"     // agy prints your local time
+        var windows: [UsageWindow] = []
+        for m in line.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            let part = { (i: Int) in String(text[Range(m.range(at: i), in: text)!]) }
+            let left = Double(part(2)) ?? 100
+            let reset = part(3).hasSuffix("Z") ? ISO8601DateFormatter().date(from: part(3)) : format.date(from: part(3))
+            windows.append(UsageWindow(name: part(1) == "Weekly" ? "Weekly" : "5-hour", usedPercent: 100 - left,
+                                       resetsAt: left >= 100 ? nil : reset))
+        }
+        return windows.sorted { $0.name < $1.name }   // "5-hour" before "Weekly"
+    }
+
+    // MARK: Shared
+
+    @MainActor static var lastRequest: [String: Date] = [:]
+    @MainActor static var backoffUntil: [String: Date] = [:]
+
+    /// True if the request named `name` ran less than `every` seconds ago, or is backing off.
+    /// Otherwise records that it runs now.
+    /// AGENTDECK_OFFLINE=1 turns every check in this file off (used for demo screenshots).
+    nonisolated(unsafe) static var offline = ProcessInfo.processInfo.environment["AGENTDECK_OFFLINE"] != nil
+
+    @MainActor private static func tooSoon(_ name: String, every: TimeInterval) -> Bool {
+        if offline { return true }
+        if Date() < backoffUntil[name, default: .distantPast] { return true }
+        if Date().timeIntervalSince(lastRequest[name, default: .distantPast]) < every { return true }
+        lastRequest[name] = Date()
+        return false
+    }
+
+    // Authenticated requests must stay on the original endpoint and leave no disk cache.
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                        completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
+
+    static func makeSession(protocols: [AnyClass]? = nil) -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        if let protocols { config.protocolClasses = protocols }
+        return URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
+    }
+
+    @MainActor static var session = makeSession()
+
+    /// Runs a GET and hands the JSON (nil unless the answer was 200) and the HTTP status to `done` on the main thread.
+    @MainActor private static func get(_ request: URLRequest, name: String, done: @escaping @MainActor (Any?, Int) -> Void) {
+        session.dataTask(with: request) { data, response, _ in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let json = status == 200 ? data.flatMap { try? JSONSerialization.jsonObject(with: $0) } : nil
+            Task { @MainActor in
+                if status == 429 { backoffUntil[name] = Date().addingTimeInterval(3600) }
+                done(json, status)
+            }
+        }.resume()
+    }
+
+    private static func date(_ value: Any?) -> Date? {
+        if let ms = value as? Double { return Date(timeIntervalSince1970: ms > 1e12 ? ms / 1000 : ms) }
+        guard let text = value as? String else { return nil }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: text) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: text)
+    }
+
+    /// Your Claude organization, which the sessions list asks for (from ~/.claude.json).
+    private static func claudeOrganization() -> String? {
+        guard let raw = try? Data(contentsOf: URL(fileURLWithPath: Paths.home + "/.claude.json")),
+              let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else { return nil }
+        return (json["oauthAccount"] as? [String: Any])?["organizationUuid"] as? String
+    }
+
+    /// Claude Code's access token, if it has one that hasn't expired.
+    /// With a fake home (tests), only the fake home's credentials file is read, never the keychain.
+    /// True when the last look found a sign-in whose time had run out.
+    @MainActor static var claudeSignInExpired = false
+
+    @MainActor private static func accessToken() -> String? {
+        claudeSignInExpired = false
+        guard let oauth = claudeOAuth(), let token = oauth["accessToken"] as? String else { return nil }
+        if let expiresMs = oauth["expiresAt"] as? Double, Date(timeIntervalSince1970: expiresMs / 1000) < Date() {
+            claudeSignInExpired = true
+            return nil
+        }
+        return token
+    }
+
+    /// When Claude Code's sign-in itself ends and `claude auth login` is needed. This is the refresh
+    /// token's end, which renewing doesn't move; the short access token renews itself and doesn't count.
+    /// Read from the same place as the token, on this Mac only. Nothing is sent anywhere.
+    static func claudeSignInEnds() -> Date? {
+        (claudeOAuth()?["refreshTokenExpiresAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
+    }
+
+    /// Claude Code's saved sign-in (`claudeAiOauth`): the keychain, or ~/.claude/.credentials.json.
+    private static func claudeOAuth() -> [String: Any]? {
+        let raw = (Paths.homeIsFake ? nil : keychainItem()) ?? (try? Data(contentsOf: URL(fileURLWithPath: Paths.home + "/.claude/.credentials.json")))
+        guard let raw, let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else { return nil }
+        return json["claudeAiOauth"] as? [String: Any]
+    }
+
+    /// Reads the keychain item with Apple's `security` tool. macOS asks you once to allow it.
+    private static func keychainItem() -> Data? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        process.arguments = ["find-generic-password", "-s", "Claude Code-credentials", "-w"]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = Pipe()
+        guard (try? process.run()) != nil else { return nil }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return process.terminationStatus == 0 && !data.isEmpty ? data : nil
+    }
+}

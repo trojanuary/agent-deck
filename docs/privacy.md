@@ -1,0 +1,121 @@
+# Privacy and safety
+
+[← README](../README.md) · [Guide](guide.md) · [How it works](how-it-works.md) · [Privacy and safety](privacy.md) · [Troubleshooting](troubleshooting.md)
+
+## Going online: exactly what it does
+
+Everything above is local. These five checks are the **only** ones that reach a server. All of
+them are on by default, and each one has a switch in **Settings**. None of them runs, and no
+login is read, until you click **Start** in the setup window, so the choices you make there count
+from the first request:
+
+| Check | Setting | How often | What it does |
+| --- | --- | --- | --- |
+| Claude limits | **Live Claude usage** | every 10 min | `GET https://api.anthropic.com/api/oauth/usage`, the request Claude Code's own `/usage` makes |
+| Claude cloud sessions | **Cloud sessions** | every 2 min | `GET https://api.anthropic.com/v1/code/sessions`, the list the Claude app's Code tab shows |
+| Claude project threads | **Cloud sessions** | every 2 min | `GET https://api.anthropic.com/v1/code/sessions/<id>` for each of your 30 newest project threads that is still going (the list above leaves them out). The ids come from the Claude app's own file on your Mac |
+| Codex limits | **Live Codex usage** | every 10 min | Starts Codex's own `codex app-server` and asks for the rate limits, the way the Codex app does |
+| Codex cloud tasks | **Cloud sessions** | every 2 min | Runs Codex's own `codex cloud list --json` for each Codex login folder |
+
+- **Read-only.** Only reads. Nothing is ever created, changed or deleted.
+- **Gentle.** ↻ can ask sooner, but never more than once every 30 seconds. After a "too many
+  requests" answer, that check waits an hour.
+- **Your Claude login** is read for each request from the macOS keychain item
+  "Claude Code-credentials" (or `~/.claude/.credentials.json` if Claude Code keeps it there).
+  macOS may ask once whether `security` may use it; click **Always Allow**. It's never saved,
+  logged, refreshed or sent anywhere else.
+- **Your Codex login is never sent by Agent Deck.** Codex's own program makes these requests, just
+  as if you typed `codex cloud list` yourself.
+- **All in one file.** Every network request Agent Deck makes itself is in
+  `Sources/AgentDeck/Online.swift`, and a test fails if networking appears anywhere else. The two
+  Codex checks are different: that file starts Codex's own `codex app-server` and `codex cloud
+  list`, and those programs go online with Codex's login. Agent Deck can't see what they send,
+  just as it can't when you run them yourself.
+- **Links you click** (Open on a cloud session, for example) open claude.ai or chatgpt.com in your
+  browser. Agent Deck itself sends nothing there.
+- These aren't official, documented APIs, so they could change. If one stops answering, Agent Deck
+  keeps the last numbers and shows when they're from.
+
+> ⚠️ **Account risk.** Since February 2026, Anthropic's terms say a Claude Free, Pro or Max login
+> shouldn't be used "in any other product, tool, or service". Enforcement so far has targeted
+> tools that *run the model* on a subscription, not read-only checks like these. Still, some
+> accounts were banned by mistake in January 2026 and later restored. CodexBar, a popular menu bar
+> app, makes the same usage request every 5 minutes by default; its maintainer has had one
+> suspension report and judged it unrelated. **If you'd rather not take any risk, turn off
+> "Live Claude usage" and "Cloud sessions" in Settings.** Agent Deck then works fully offline,
+> using the numbers Claude Code saves locally.
+
+## Privacy and permissions
+
+- **No Agent Deck server, no account, no analytics.** Nothing about you is sent anywhere except
+  the five checks above, which go only to Anthropic and to Codex's own program.
+- **Logins:**
+  - **Claude:** the login token is read only by `Online.swift`, only to make the checks above.
+  - **Codex:** Agent Deck reads the email and plan name from each Codex login folder's
+    `auth.json` on your Mac, to label the account. It never uses or sends the token in it.
+  - **Antigravity:** its login is never read. Agent Deck only receives the quota and plan name
+    that the agy CLI passes to its own status line, and drops the rest (including your email).
+
+**What's stored on your Mac.** Everything Agent Deck keeps is in
+`~/Library/Application Support/AgentDeck/` (see [the files](how-it-works.md#the-files)). `data.json`
+is plain, unencrypted JSON, readable by your user account like the agents' own transcripts. It
+holds session titles, folders, the first 200 characters of your latest request to each session,
+account emails and plan names, and the latest usage numbers. It never holds a login token.
+
+macOS may ask for these permissions:
+
+| Permission | When | Why |
+| --- | --- | --- |
+| **Keychain** ("security wants to use … Claude Code-credentials") | First live Claude check | To read your Claude login for the usage and cloud-session checks |
+| **Automation → Terminal / iTerm2 / Ghostty** | First time you click Open on a terminal session | To bring that exact tab to the front |
+| **Notifications** | First launch | To tell you when an agent needs you, finishes or stops |
+
+## What it changes on your Mac
+
+Only when you click **Install** (or run `AgentDeck install ...`). Before the first change, each
+file is backed up once as `<file>.agentdeck-backup`.
+
+| Agent | File | Change |
+| --- | --- | --- |
+| Claude | `~/.claude/settings.json` | Adds Agent Deck entries under `hooks`; optionally sets `statusLine` |
+| Codex | `~/.codex/hooks.json` (and each `~/.codex-*` folder you've signed in to) | Adds Agent Deck entries under `hooks`. **Trust hooks** has Codex's own app server write their `trusted_hash` to that folder's `config.toml` |
+| opencode | `~/.config/opencode/plugins/agentdeck.js` | A small new plugin file |
+| Antigravity | `~/.gemini/config/hooks.json` | Adds one `agent-deck` block |
+| Antigravity CLI | `~/.gemini/antigravity-cli/settings.json` | Sets `statusLine` to Agent Deck (your own command keeps running through it) |
+| Claude app | nothing | Its session records are only read |
+
+Your own hooks and settings in those files are left alone. Agent Deck recognises its own entries
+by their exact command (the path to `AgentDeck` followed by `hook <agent>` or `statusline`). If a
+settings file isn't valid JSON, Install stops and leaves it as it is instead of overwriting it.
+
+## Antigravity safety
+
+Google has suspended Antigravity accounts that were used through third-party tools that reuse
+Antigravity's login to reach Google's servers
+([discussion](https://github.com/google-gemini/gemini-cli/discussions/20632)). To stay well
+clear of that, Agent Deck:
+
+- **never contacts Google** in any way;
+- **never reads** Antigravity's login or tokens, and never talks to the Antigravity app's
+  local server;
+- **only uses** two documented settings: the hooks file (`~/.gemini/config/hooks.json`) and the
+  agy CLI's status line (`~/.gemini/antigravity-cli/settings.json`). Both run a command on your
+  own Mac;
+- **only runs agy when you click ↻, and only after you allow it** (it's off until you click
+  **Allow** on the Antigravity usage card, in the setup window or in Settings), as `agy -p /usage`,
+  never on a timer and at most once a minute. Open only brings the app to the front.
+
+**How usage gets in without asking Google.** The agy CLI already fetches your quota for its own
+status line. Its [documented status line setting](https://antigravity.google/docs/cli/statusline)
+runs a command of your choice and passes it that quota. Agent Deck installs itself as that command,
+so it receives the numbers agy already has, much like Claude Code's status line. If you had your
+own status line, it keeps working. The Antigravity desktop app has no such setting, so for it you
+type the numbers in with ✎.
+
+**When you click ↻**, Agent Deck runs `agy -p /usage`, exactly the command you'd type. agy asks
+Google itself; Agent Deck never sees its login. ⚠️ A Google forum reply says wrapping `agy -p` in
+third-party apps "is not supported under consumer plans", so this carries some risk. That's why it
+only runs when you click, never in the background.
+
+What Agent Deck never does, because these are the patterns linked to bans: reading agy's local
+server with its CSRF token, or calling Google with Antigravity's login.

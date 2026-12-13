@@ -1,0 +1,227 @@
+# Agent Deck tests
+
+Run them with:
+
+```bash
+./scripts/test.sh     # runs `swift test` and writes build/TEST-REPORT.md
+```
+
+Every test works inside a temporary fake home folder and a fake Agent Deck data folder (see
+`Tests/AgentDeckTests/TestSupport.swift`). No test reads or changes your real `~/.claude`,
+`~/.codex*`, `~/.gemini`, opencode data or Agent Deck data. `test_X05` checks this.
+
+The suite needs only macOS and Swift: no accounts, no network, no agents installed. It runs on
+every push on a GitHub Actions macOS runner. The online checks are covered too, with fake logins
+(see `FakeLoginTests` below). The real-login checks are in `scripts/test-live.sh`, for your Mac only.
+
+## Latest result
+
+**111 passed, 0 failed.** Run on a Mac (macOS 26), 2026-12-09.
+
+## What each test checks
+
+### Status detection (`StatusTests`)
+| Test | Checks | Result |
+| --- | --- | --- |
+| S01 | Each Claude Code hook event gives the right status (Starting, Working, Needs you, Finished, Stopped). | ✅ |
+| S02 | Claude's "still idle" reminder is not treated as a question, but a permission prompt is. | ✅ |
+| S03 | Codex hook events give the right status, including Interrupt counting as Finished. | ✅ |
+| S04 | Antigravity hook events give the right status. | ✅ |
+| S05 | An unknown event leaves the status unchanged. | ✅ |
+| S06 | Where an agent runs is detected: Terminal, Ghostty, VS Code, the Claude app, the Codex app, the Antigravity app. | ✅ |
+| S07 | Only notifications that are a question for you (permission, a form to fill, a background job waiting) make a card Needs you; sign-in done, a finished job or a mod's message don't. A turn that ends on an API error (StopFailure) is Needs you. | ⏳ |
+| S08 | The menu bar number counts alerts and sessions waiting for you, but not snoozed ones; they count again when the snooze runs out, and a new request isn't snoozed. | ✅ |
+
+### From events to sessions (`PipelineTests`)
+| Test | Checks | Result |
+| --- | --- | --- |
+| P01 | A whole Claude session, from start through working, permission, finished and ended, shows correctly. The permission text reads "Allow Bash: npm install swiftlint?". | ✅ |
+| P02 | Events are removed from the queue once read. | ✅ |
+| P03 | Data is saved and loads again after a restart. | ✅ |
+| P04 | A project is created from the folder name, and sessions in a subfolder join it. | ✅ |
+| P05 | Each login folder (`~/.codex`, `~/.codex-work`) is its own account, and is reused. | ✅ |
+| P06 | Where a session runs and its process id are recorded. | ✅ |
+| P07 | Antigravity's own field names (conversationId, workspacePaths) are understood. | ✅ |
+| P08 | A session whose process has exited becomes Stopped. | ✅ |
+| P09 | A session whose process is alive stays Working. | ✅ |
+| P10 | Broken lines in the event queue are skipped without losing the good ones. | ✅ |
+| P11 | Claude's status line data becomes the 5-hour and weekly usage bars. | ✅ |
+| P12 | Allow from the popover is written where the waiting hook picks it up. | ✅ |
+| P13 | Removing a project removes its sessions, and only those. | ✅ |
+| P14 | A data file saved by an older version still loads. | ✅ |
+| P15 | A Codex session with no terminal and no app id is treated as the Codex app, so Open brings the Codex app forward. | ✅ |
+| P16 | Codex app chats started without a project all go in one "Codex chats" project; Codex's own helper threads (in "/") get no card. | ✅ |
+| P17 | A hidden session leaves the lists and comes back by itself when the agent is active in it again. | ✅ |
+| P18 | Hiding a project hides its sessions. | ✅ |
+| P19 | A session tracked by hand keeps the machine and status you set; only you change it. | ✅ |
+| P20 | A Working session stays Working however long it's quiet; only a real signal (an event, the process ending, the agent's own list) changes it. | ✅ |
+| P21 | A process number that macOS has given to another program is not the agent: a session whose process started after its last sign of life becomes Stopped. | ⏳ |
+| P22 | A session that was opened and closed before anything was asked goes to Hidden, for Claude, Codex and Antigravity alike. One that was used stays, one you bring back stays, and it returns by itself when you start using it. Sessions saved by earlier versions are left alone. | ⏳ |
+| P23 | The start of your latest request is kept for the card's second line, from Claude's, Codex's and Antigravity's own events. In a Claude project thread only your own words are kept, not the envelope around them. | ⏳ |
+| P24 | Stopped sessions are never hidden for you. After two days the Attention list offers Show and Hide: Show outlines just those sessions and hides nothing, Hide hides just them. | ⏳ |
+| P25 | A name you give a card with its pencil stays, whatever the agent calls the session later. | ⏳ |
+| P26 | The main window's rows sort by the column whose title you click: newest activity first to start with, status in the order needs you, working, finished, stopped. | ⏳ |
+| P27 | Projects are A to Z until you drag one. After that they keep the order you gave them, also after a restart, and new projects go after them. | ⏳ |
+| P21 | The Attention list shows limits 85% or more used, expired Codex logins and agents whose hooks aren't installed. | ✅ |
+| P22 | An opencode permission request from the plugin shows "Needs you" with what it asks. | ✅ |
+| P23 | A hidden Attention item stays hidden until what it's about changes (for example, a new limit window). | ✅ |
+| P24 | A Codex login that expired shows "expired", not also "hooks aren't approved". | ✅ |
+| P25 | A session that goes from working to finished or stopped, or starts waiting for you, gets an unread dot (and a pop-up); other changes don't. | ✅ |
+| P26 | A `data.json` that can't be read is kept aside as `data-unreadable-<time>.json`, not replaced by empty data. | ✅ |
+| P27 | `AgentDeck demo` refuses to run without its own `AGENTDECK_SUPPORT` folder, so your real data stays. | ✅ |
+
+### Usage and accounts (`UsageTests`)
+| Test | Checks | Result |
+| --- | --- | --- |
+| U01 | Codex's current log format (weekly limit only) is read with the plan name and an "as of" time. | ✅ |
+| U02 | With both 5-hour and weekly limits, 5-hour is shown first. | ✅ |
+| U03 | Limits that already reset show as "no recent use", not as a misleading 0%. | ✅ |
+| U04 | Codex's older log format (resets_in_seconds) still works. | ✅ |
+| U05 | The latest entry wins, and junk or partial lines are ignored. | ✅ |
+| U06 | One Codex login used in two workspaces (Business and Personal, switched in the Codex app) gives two accounts, each with its own plan, label and usage. An unused login folder gets none. | ✅ |
+| U07 | A long session that is still being written in an older day folder is still used. | ✅ |
+| U08 | The Claude login email is read from Claude's local file. | ✅ |
+| U09 | Antigravity login files are never opened, even when they exist. | ✅ |
+| U10 | Plan names are readable ("Business Prolite"). | ✅ |
+| U11 | The plan Codex reports decides whether a login is labelled Business or Personal. | ✅ |
+| U12 | Opening an old Codex thread (which touches its file) does not bring back that thread's old numbers; the latest reading by its own time wins. | ✅ |
+| U13 | Claude limits are read from Claude Code's own saved copy in ~/.claude.json, with the time it was fetched. | ✅ |
+| U14 | A Codex chat belongs to the workspace whose limits its log last reported. | ✅ |
+| U15 | Claude's model-only weekly limits (for example Fable) each get their own line. | ✅ |
+| U16 | Live Codex limits from `codex app-server` are read: the plan, only the windows it has (5-hour, Weekly), and their reset times. | ✅ |
+| U17 | Antigravity quota from the agy CLI's status line: only the Gemini models count, as "5-hour" and "Weekly"; the Claude and GPT group and agy's 1970 placeholder reset time are left out; only the quota and plan are kept, never the email. | ✅ |
+| U18 | The pace mark on a usage bar is how far through its window we are (5-hour, Weekly and model weekly limits); windows of unknown length, without a reset time or already reset get none. | ✅ |
+| U19 | "Out in …" shows only when the pace so far would use the limit up before it resets, not in the first tenth of a window, and not once it's used up. | ✅ |
+| U21 | Each limit alert (85% used, going fast) fires once per window, and again in the next window. | ✅ |
+
+### Installing hooks (`HookInstallerTests`)
+| Test | Checks | Result |
+| --- | --- | --- |
+| H01 | Installing Claude hooks keeps your own settings and hooks, adds one Agent Deck entry per event, and makes a backup. | ✅ |
+| H02 | Installing twice adds no duplicates. | ✅ |
+| H03 | Uninstalling removes only Agent Deck's entries. | ✅ |
+| H04 | Codex hooks go into every Codex login folder, each naming its own folder. | ✅ |
+| H05 | Antigravity gets only its own `agent-deck` block, and other tools' hooks stay. | ✅ |
+| H06 | Your own Claude status line keeps working, and comes back on uninstall. | ✅ |
+| H07 | The permission hook gets a longer timeout than the others; Codex's SessionEnd and Interrupt hooks stay at 3 s, Codex's limit. | ✅ |
+| H08 | Settings shows Codex hooks as "not approved yet" until Codex records your approval in config.toml. | ✅ |
+| H09 | The opencode plugin is written to opencode's plugins folder, reports through `AgentDeck hook opencode`, never goes online, and is removed cleanly. | ✅ |
+| H10 | Installing Antigravity also sets the agy CLI's status line. Your own status line keeps running through ours and comes back, with its other settings, when you remove it. | ✅ |
+| H11 | Claude hooks installed by an older version get new events (like StopFailure) by themselves at launch; your own hooks stay, and hooks you never turned on aren't added. | ⏳ |
+| H13 | Codex hooks show as "not approved yet" again after they change (the app moved), even though Codex still holds the old approval. | ✅ |
+| H14 | Approving someone else's Codex hooks doesn't count as approving Agent Deck's. | ✅ |
+| H15 | Run from the disk image or macOS's temporary copy, Agent Deck connects nothing and leaves working hooks alone; removing still works. | ✅ |
+| H16 | Connecting Codex before signing in says to sign in first and doesn't mark Codex as connected. | ✅ |
+| H17 | One broken Codex `hooks.json` stops the install before any Codex folder is changed. | ✅ |
+| H18 | A broken Antigravity CLI settings file stops the install before `hooks.json` is changed. | ✅ |
+
+### The hook helper, run as a real program (`HookCLITests`)
+| Test | Checks | Result |
+| --- | --- | --- |
+| C01 | A hook writes one event, prints nothing and exits successfully. | ✅ |
+| C02 | A Codex hook knows which login folder it belongs to. | ✅ |
+| C03 | An Antigravity hook reads its own event name format. | ✅ |
+| C04 | Garbage input never makes the hook fail, so it can't break an agent. | ✅ |
+| C05 | The hook finishes in well under a second. | ✅ |
+| C06 | A permission hook doesn't wait when menu bar answering is off. | ✅ |
+| C07 | With answering on, Allow from Agent Deck reaches the agent. | ✅ |
+| C08 | With no answer, the hook gives up after its timeout and the agent shows its own prompt. | ✅ |
+| C09 | The status line helper records limits. | ✅ |
+| C10 | The status line helper still runs your own status line. | ✅ |
+| C11 | `AgentDeck install` and `uninstall` from the command line work. | ✅ |
+| C12 | The popover and main window draw without crashing. | ✅ |
+
+### opencode (`OpenCodeTests`)
+| Test | Checks | Result |
+| --- | --- | --- |
+| O01 | Busy, finished, idle-for-hours and archived sessions get the right status, and nothing is busy once opencode is closed. | ✅ |
+| O02 | Only the session table is queried, never accounts, credentials or tokens. | ✅ |
+| O03 | Recent top-level sessions are read, and sub-agents and old sessions are skipped. | ✅ |
+| O04 | A busy opencode session appears in Agent Deck, and long-finished ones aren't added. | ✅ |
+| O05 | No opencode installed means no sessions and no errors. | ✅ |
+| O06 | A session opencode no longer lists (for example, deleted when you closed it) becomes Stopped. | ✅ |
+
+### Claude app sessions (`ClaudeAppTests`)
+| Test | Checks | Result |
+| --- | --- | --- |
+| A01 | A Code tab record gets the right status: working, needs you, finished, stopped or archived. An old summary doesn't count, and the app's placeholder title ("Local session…") is ignored. | ✅ |
+| A02 | A Cowork session's status comes from the end of its log: an unanswered permission request is "needs you". | ✅ |
+| A03 | An SSH session from the Code tab shows its host as the machine. A Cowork session shows its folder. Old sessions aren't added, and the account name and email in Cowork records are never kept. | ✅ |
+| A04 | A Code tab session that also sends hook events keeps the hooks' status but takes the app's title. | ✅ |
+| A05 | Remote Control starts a new session each time it connects; only the newest one per folder is shown, and the older ones are hidden, unless their process still runs. | ⏳ |
+| A06 | Claude app projects (the app's cloud projects) become Agent Deck projects, each with one grey Untracked Claude session: the newest five the first time, then each new one. Opening one again moves its card up instead of adding a second. A removed one stays gone. A session one starts on this Mac joins it. The card says how many cloud sessions use the folder and, from the Claude app's log, when one last ran a command on this Mac. | ⏳ |
+| A07 | A Claude Code session with Remote Control is one card: its copy in Anthropic's list (cse_/session_ prefix) and the app's early record card are dropped. | ✅ |
+| A08 | Sessions in folders inside your home folder get their own projects instead of one project named after you; old data is fixed. | ✅ |
+| A09 | Claude Code's own session file fixes what hooks miss: a turn stopped with Esc goes from Working to Finished, a session sent to the background leaves no stuck Working card, a card left behind by /clear in the same process is Stopped, and a real session name replaces the folder name. | ⏳ |
+| A10 | Sessions without a folder share one Unsorted project (old duplicates are merged), and get the agent's name as title. A session started in your home folder is titled "Home folder". | ⏳ |
+| A11 | A Claude project thread gets its own name, not the project's: the app's title, or, when the app left it untitled, the person's first request (their message or the words a coordinator quoted), else the coordinator's note. The app's later title replaces that guess, a name you gave stays, and older threads in the same folder are not hidden. | ⏳ |
+| A12 | Claude Code sessions started in the same folder don't all read as the folder: each takes Claude Code's own name for it from its transcript (the name you typed with /rename first, else its newest own name), or your first request if it has none yet. A later name from Claude Code replaces it; a name you gave the card stays. A session from before Agent Deck kept requests gets its latest one from the same transcript. | ⏳ |
+| A13 | A Claude project thread's card takes the name the thread gave itself (the newest, also over the app's first title), else the heading of its first task list, else the coordinator's note. The card's second line is the Claude app's note on where the session stands, until you ask something new; pasted output is left out of the request line. A terminal session Claude Code hasn't named yet takes its Remote Control copy's name, and that copy still gets no card. | ⏳ |
+
+### Cloud sessions (`CloudTests`)
+None of these go online. They check how the answers are read and shown.
+
+| Test | Checks | Result |
+| --- | --- | --- |
+| W01 | Claude cloud sessions get the right status: running, waiting for you, idle, quiet for hours, archived. | ✅ |
+| W02 | Codex cloud tasks get the right status. A finished task you haven't opened is "needs you". | ✅ |
+| W03 | A cloud session shows "Cloud" as its machine and joins the project named after its repo. It opens its web page, can't be resumed in a terminal, and stops once it leaves the list. | ✅ |
+| W04 | A project or session you rename keeps your name; the agent's own title no longer replaces it. | ✅ |
+| W05 | A Remote Control session on another computer goes into its repo's project (not Unsorted) and shows "Another computer" as its machine. Idle but still connected is Finished; disconnected is Stopped. | ✅ |
+
+### Online checks with fake logins (`FakeLoginTests`)
+These run the real online code from start to finish, but against fakes: a fake Claude login file,
+a fake Anthropic server inside the test (no request leaves the test), and a fake `codex` program
+that answers like the real one. With a fake home, Agent Deck never reads the real keychain or runs
+the real Codex CLI.
+
+| Test | Checks | Result |
+| --- | --- | --- |
+| L01 | Live Claude usage: the fake login is sent as a plain GET to api.anthropic.com, the windows show on the account, and 91% shows in Attention. | ✅ |
+| L02 | An expired Claude login sends nothing at all, and the card and Attention say it expired. | ✅ |
+| L03 | Claude cloud sessions: the organization comes from `~/.claude.json`, the session shows on Cloud in a project named after its repo, and it stops when it leaves the list. | ✅ |
+| L11 | Claude project threads, which the cloud list leaves out, are asked for one by one by the id the Claude app keeps: each gets a card with its title and status under its project, the grey card is hidden, and leaving the list doesn't stop it. | ⏳ |
+| L12 | Before the setup window's Start, no request is sent and no sign-in is read, even with a valid login. | ✅ |
+| L04 | A "too many requests" answer makes that check wait an hour, even if you click refresh. | ✅ |
+| L05 | Live Codex usage through the fake `codex app-server`: windows, plan "Business Prolite", Business label. It skips the notices sent before the answer. | ✅ |
+| L06 | Codex cloud tasks through the fake `codex cloud list`. An expired login shows in Attention with the right sign-in command. Agent Deck only ever asks Codex for `app-server` and `cloud list`, and never uses its own network code for Codex. | ✅ |
+| L07 | Clicking refresh runs a fake `agy -p /usage` (nothing runs it before), using the tab-separated layout agy prints without a terminal, and only the Gemini lines are kept; an unused window shows no reset time. | ✅ |
+| L08 | agy's terminal layout (aligned columns, local time) is read too. | ✅ |
+| L09 | A second Codex login folder in the same Business workspace adds no extra card. | ✅ |
+| L10 | Two days before Claude Code's sign-in ends, Attention says so and clicking copies `claude auth login`; ten days before, nothing. Read on this Mac only. | ✅ |
+
+### Safety promises (`SafetyTests`)
+These scan the app's source code, so a future change that breaks a promise fails the suite.
+
+| Test | Checks | Result |
+| --- | --- | --- |
+| X01 | Only `Online.swift` contains networking code. | ✅ |
+| X02 | Nothing refers to Antigravity's credentials or its local server, and only the live Claude usage file reads the keychain. | ✅ |
+| X03 | The only Antigravity paths used are `~/.gemini`, `~/.gemini/config/hooks.json` and the agy CLI's `~/.gemini/antigravity-cli/settings.json`. | ✅ |
+| X04 | Antigravity is only started plainly in a terminal, or as `agy -p /usage` from one place: `refreshUsageNow`, which only the refresh buttons call. | ✅ |
+| X05 | Tests only use the fake folders. | ✅ |
+| X06 | No online check, sign-in read or pop-up permission prompt happens before the setup window's Start. | ✅ |
+| X06 | The only requests are plain GETs for Claude usage and Claude cloud sessions, plus Codex's own `codex cloud list`. Codex's login file is never read. The Claude login is never refreshed or changed. | ✅ |
+
+### Display text (`FormattingTests`)
+| Test | Checks | Result |
+| --- | --- | --- |
+| F01 | Paths are shortened (`~`, `/tmp` instead of `/private/tmp`). | ✅ |
+| F02 | Ages read "now", "4m", "2h", "3d". | ✅ |
+| F03 | "MacBook Pro (38)" shows as "MacBook Pro". | ✅ |
+| F04 | Permission prompts show the actual command or file. | ✅ |
+| F05 | Business and Work labels get the business badge. | ✅ |
+| F06 | Laptops, desktops and servers get the right icon. | ✅ |
+| F07 | Time left reads "45m", "1h 8m", "2h", "2d 3h". | ✅ |
+
+## Bugs these tests found (all fixed)
+
+- The hook path was wrong when run outside the app, which caused duplicate hooks on reinstall
+  and hooks left behind on uninstall (H01–H03, H06).
+- Sessions saved before machine names were cleaned up still showed "MacBook Pro (38)".
+
+## Not covered yet
+
+- Clicking through the real menu bar popover. macOS needs accessibility permission for that.
+  C12 checks that the views draw.
+- SSH sessions started outside the Claude app (a plain `ssh` in a terminal). Track those by hand.
