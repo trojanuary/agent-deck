@@ -213,7 +213,7 @@ struct Account: Codable, Identifiable, Hashable {
     var title: String { "\(agent.displayName) · \(label)" }
 }
 
-struct AppData: Codable {
+struct AppData: Codable, Equatable {
     var projects: [Project] = []
     var sessions: [Session] = []
     var accounts: [Account] = []
