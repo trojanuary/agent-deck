@@ -13,9 +13,13 @@ struct SetupView: View {
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var agyStepsOpen = false
     @State private var message = ""
-    /// Bumped by a timer and after each button, so the agent rows notice hooks installed or
-    /// approved meanwhile (Codex's Trust all, for example).
+    /// Bumped after each button, and by a timer when an agent's state changed, so the agent rows
+    /// notice hooks installed or approved meanwhile (Codex's Trust all, for example).
+    /// Each bump rebuilds the whole window, which costs memory AppKit never gives back, so the
+    /// timer only bumps on a real change, and only while the window is open (closed, it stays alive).
     @State private var refresh = 0
+    @State private var lastSeen: [AgentState] = []
+    @State private var visible = false
     private let tick = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -54,7 +58,13 @@ struct SetupView: View {
         }
         .frame(width: 820, height: 760)
         .glassWash()
-        .onReceive(tick) { _ in refresh += 1 }
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
+        .onReceive(tick) { _ in
+            guard visible else { return }
+            let seen = AgentKind.allCases.map(state(of:))
+            if seen != lastSeen { lastSeen = seen; refresh += 1 }
+        }
     }
 
     // MARK: Header
