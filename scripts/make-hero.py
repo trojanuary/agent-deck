@@ -39,9 +39,10 @@ def menubar_icon(bg, alert):
         icon = load('menubar-icon.png')
         bg.alpha_composite(icon, (ICON_X, (34 - icon.height) // 2))
     else:
-        d = ImageDraw.Draw(bg)  # the plain "stack of squares" icon
-        for i in range(3):
-            d.rounded_rectangle([ICON_X + 6 + i * 3, 9 + i * 4, ICON_X + 20 + i * 3, 19 + i * 4], 2, outline=(235, 235, 240), width=2)
+        d = ImageDraw.Draw(bg)  # the plain traffic light icon
+        d.rounded_rectangle([ICON_X + 8, 5, ICON_X + 18, 29], 4, outline=(235, 235, 240), width=2)
+        for y in (9, 15, 21):
+            d.ellipse([ICON_X + 10, y, ICON_X + 16, y + 6], fill=(235, 235, 240))
 
 def shadowed(bg, im, pos):
     sh = Image.new('RGBA', (im.width + 60, im.height + 60), (0, 0, 0, 0))

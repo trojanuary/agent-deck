@@ -139,9 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 struct MenuBarLabel: View {
     /// The menu bar draws SF Symbols in one colour, so the icon with its blue dot is drawn by hand.
     /// It's drawn when shown, so the symbol takes the menu bar's own colour (light or dark).
-    static func withBlueDot(_ symbol: String) -> NSImage {
-        let base = NSImage(systemSymbolName: symbol, accessibilityDescription: "AgentSignal")!
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))!
+    static func withBlueDot(_ base: NSImage) -> NSImage {
         let size = NSSize(width: base.size.width + 3, height: base.size.height)
         let image = NSImage(size: size, flipped: false) { _ in
             let glyph = NSRect(origin: .zero, size: base.size)
@@ -156,16 +154,37 @@ struct MenuBarLabel: View {
         return image
     }
 
+    /// The icon when nothing is waiting: a small traffic light, like the app icon. It's a template
+    /// image, so the menu bar draws it in its own colour.
+    static let trafficLight: NSImage = {
+        let image = NSImage(size: NSSize(width: 9, height: 16), flipped: false) { rect in
+            NSColor.black.set()
+            let body = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
+            body.lineWidth = 1
+            body.stroke()
+            for y in [1.75, 5.75, 9.75] {
+                NSBezierPath(ovalIn: NSRect(x: 2.25, y: y, width: 4.5, height: 4.5)).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "AgentSignal"
+        return image
+    }()
+
+    static let warning = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "AgentSignal")!
+        .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))!
+
     let store: Store
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         // A triangle with a count when alerts or sessions are waiting for you (snoozed ones left out).
         let count = store.menuBarCount()
-        let symbol = count > 0 ? "exclamationmark.triangle.fill" : "square.stack.3d.up.fill"
+        let icon = count > 0 ? Self.warning : Self.trafficLight
         HStack(spacing: 2) {
             // A blue dot, like unread mail, when a session changed since you last opened the popover.
-            if store.unread.isEmpty { Image(systemName: symbol) } else { Image(nsImage: Self.withBlueDot(symbol)) }
+            if store.unread.isEmpty { Image(nsImage: icon) } else { Image(nsImage: Self.withBlueDot(icon)) }
             if count > 0 { Text("\(count)") }
         }
         .onReceive(NotificationCenter.default.publisher(for: .openMainWindow)) { _ in

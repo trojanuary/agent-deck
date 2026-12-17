@@ -47,7 +47,7 @@ AgentSignal is dark by default. Pick **Light** or **Match macOS** in **Settings 
 
 ## The menu bar icon
 
-The icon is a stack of squares. When something is waiting for you, it turns into a **⚠ with a
+The icon is a small traffic light. When something is waiting for you, it turns into a **⚠ with a
 count**, so you can see it from any app. The count is the Attention items plus the sessions
 that need you. Snoozed ones aren't counted (see below).
 
