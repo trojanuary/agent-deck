@@ -1,21 +1,28 @@
-<p align="center"><img src="Resources/AppIcon.png" width="128" alt="Agent Deck icon"></p>
+<p align="center"><img src="Resources/AppIcon.png" width="128" alt="AgentSignal icon"></p>
 
-# Agent Deck
+# AgentSignal
 
-**One menu bar app for all your AI coding agents.** Click the icon and see which sessions are
-working or waiting for you, how each project is doing, and how much of every account's limits
-you've used. No window to switch to, no dashboard to open.
+**A project manager for your AI coding agents, in the menu bar.** One click shows who needs you,
+where each project stands, and how much of every account's limits you have left. Then act on it
+right there.
 
-For people who run several Claude Code, Codex, opencode or Antigravity sessions at once on a Mac,
-on a subscription plan.
+- **Act, not just watch.** Allow or deny a permission prompt from the menu bar, and **Open**
+  jumps to the exact terminal tab or app chat.
+- **Every account's limits side by side.** 5-hour and weekly limits for personal and work
+  accounts, with a warning when you're on pace to run out before the reset.
+- **Your work by project**, not just a list of sessions.
+- **Four agents in one place:** Claude Code, Codex, opencode and Antigravity, plus Claude Code and
+  Codex cloud sessions.
 
-[![CI](https://github.com/trojanuary/agent-deck/actions/workflows/ci.yml/badge.svg)](https://github.com/trojanuary/agent-deck/actions/workflows/ci.yml)
-[![Download](https://img.shields.io/github/v/release/trojanuary/agent-deck?label=download)](https://github.com/trojanuary/agent-deck/releases/latest/download/AgentDeck.dmg)
+Free, open source and local: no account, no server, no analytics.
+
+[![CI](https://github.com/trojanuary/agentsignal/actions/workflows/ci.yml/badge.svg)](https://github.com/trojanuary/agentsignal/actions/workflows/ci.yml)
+[![Download](https://img.shields.io/github/v/release/trojanuary/agentsignal?label=download)](https://github.com/trojanuary/agentsignal/releases/latest/download/AgentSignal.dmg)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 <p align="center">
-  <img src="docs/images/menubar-tour.png" width="900" alt="The Agent Deck icon in the menu bar, showing two things waiting for you. Under it, the popover's three tabs side by side: Agents (sessions grouped as Needs you, Working and Finished), Projects (each project with its agents and status counts) and Usage (5-hour and weekly limits for Claude, Codex and Antigravity accounts)">
+  <img src="docs/images/menubar-tour.png" width="900" alt="The AgentSignal icon in the menu bar, showing two things waiting for you. Under it, the popover's three tabs side by side: Agents (sessions grouped as Needs you, Working and Finished), Projects (each project with its agents and status counts) and Usage (5-hour and weekly limits for Claude, Codex and Antigravity accounts)">
 </p>
 
 > All screenshots use made-up demo data, not a real account.
@@ -84,7 +91,7 @@ machine and account in the sidebar, and the usage cards underneath.
 ### See it in action
 
 <p align="center">
-  <img src="docs/images/hero.gif" width="720" alt="A screen recording of the whole desktop: clicking the Agent Deck menu bar icon (a warning triangle with 2) opens the Agents tab; the limit alert is snoozed for an hour and the menu bar count drops to 1; clicking a working session shows its details beside the popover; the Projects tab lists each project, and clicking checkout-api shows its four sessions; the Usage tab shows each account's 5-hour and weekly limits">
+  <img src="docs/images/hero.gif" width="720" alt="A screen recording of the whole desktop: clicking the AgentSignal menu bar icon (a warning triangle with 2) opens the Agents tab; the limit alert is snoozed for an hour and the menu bar count drops to 1; clicking a working session shows its details beside the popover; the Projects tab lists each project, and clicking checkout-api shows its four sessions; the Usage tab shows each account's 5-hour and weekly limits">
 </p>
 
 ## What it does
@@ -98,7 +105,7 @@ machine and account in the sidebar, and the usage cards underneath.
   bar, and "out in 1h 20m" when you're on track to run out early.
 - **Personal and work accounts** side by side.
 
-No sign-up, no Agent Deck server, no analytics. Your data stays in one file on your Mac.
+No sign-up, no AgentSignal server, no analytics. Your data stays in one file on your Mac.
 
 ## Works with
 
@@ -112,18 +119,18 @@ No sign-up, no Agent Deck server, no analytics. Your data stays in one file on y
 
 **Not covered:** chats in claude.ai or the Claude app (only its Code tab), Cursor's and VS Code's
 own agents, agents on other computers over SSH (you can [track those by hand](docs/guide.md#starting-and-tracking-sessions)),
-API-key spending, and token counts. Agent Deck is a Mac app only.
+API-key spending, and token counts. AgentSignal is a Mac app only.
 
 ## Using more than one Mac
 
-Each Mac's Agent Deck shows what that Mac can see. Nothing is synced between Macs.
+Each Mac's AgentSignal shows what that Mac can see. Nothing is synced between Macs.
 
 | | Shows on |
 | --- | --- |
 | Sessions running on a Mac (terminal, Claude app Code tab, Codex, opencode, Antigravity) | That Mac only |
 | Claude Code on the web and Codex cloud tasks | Every Mac signed in to the account |
 | Claude Code with **Remote Control** on, running on another computer | Every Mac signed in to the account, as "Another computer" |
-| **claude.ai project threads** | Only a Mac where the thread was given a folder. Anthropic's session list leaves project threads out, so Agent Deck only finds the ones the Claude app noted on that Mac |
+| **claude.ai project threads** | Only a Mac where the thread was given a folder. Anthropic's session list leaves project threads out, so AgentSignal only finds the ones the Claude app noted on that Mac |
 | A claude.ai project's own chat | Nowhere |
 | Usage limits | Every Mac signed in to the account |
 
@@ -134,19 +141,23 @@ So on a new Mac, a project's threads appear only once one of them works in a fol
 | | |
 | --- | --- |
 | **Reads** | Events from the agents' own hooks, and the session records the agents keep on your Mac (titles, folders, status). For the live Claude checks, your Claude Code login from the keychain, at the moment of each request. |
-| **Writes** | Only when you click **Install**: Agent Deck's entries in each agent's hooks file, after backing it up. **Remove** takes them out again. Its own data goes in `~/Library/Application Support/AgentDeck`. |
+| **Writes** | Only when you click **Install**: AgentSignal's entries in each agent's hooks file, after backing it up. **Remove** takes them out again. Its own data goes in `~/Library/Application Support/AgentSignal`. |
 | **Sends** | Five read-only checks: Claude limits and cloud sessions to Anthropic, and Codex limits and cloud tasks through Codex's own program. They're **on by default**, and each has a switch in Settings. Nothing goes anywhere else. |
 
 Details, including the account risk of the live Claude checks: [Privacy and safety](docs/privacy.md).
 
 ## Install
 
-**⬇ [Download Agent Deck](https://github.com/trojanuary/agent-deck/releases/latest/download/AgentDeck.dmg)**
+**⬇ [Download AgentSignal](https://github.com/trojanuary/agentsignal/releases/latest/download/AgentSignal.dmg)**
 for an Apple silicon Mac (M1 or later) with **macOS 14 (Sonoma) or newer**. No GitHub account is needed.
 
-1. Open the downloaded **AgentDeck.dmg** and drag **AgentDeck** onto **Applications**.
-2. Open AgentDeck from Applications. It's signed with an Apple Developer ID and notarized by
+1. Open the downloaded **AgentSignal.dmg** and drag **AgentSignal** onto **Applications**.
+2. Open AgentSignal from Applications. It's signed with an Apple Developer ID and notarized by
    Apple, so it opens like any other app.
+
+**Coming from Agent Deck?** AgentSignal is its new name. Quit Agent Deck, install AgentSignal and
+open it: it moves your data and settings over and points your agents' hooks at itself. Codex asks
+you to trust the changed hooks once. Then drag the old AgentDeck app to the Bin.
 
 <details>
 <summary>Check the download, or build it yourself instead</summary>
@@ -154,15 +165,15 @@ for an Apple silicon Mac (M1 or later) with **macOS 14 (Sonoma) or newer**. No G
 Each release lists the DMG's SHA-256 checksum. To check yours:
 
 ```bash
-shasum -a 256 ~/Downloads/AgentDeck.dmg
+shasum -a 256 ~/Downloads/AgentSignal.dmg
 ```
 
 To build it yourself (on Intel Macs too) you need Xcode or the Command Line Tools
 (`xcode-select --install`). A copy built on your Mac runs without signing or an Apple account.
 
 ```bash
-git clone https://github.com/trojanuary/agent-deck.git
-cd agent-deck
+git clone https://github.com/trojanuary/agentsignal.git
+cd agentsignal
 ./scripts/build-app.sh --install
 ```
 </details>
@@ -173,7 +184,7 @@ signing in to agy (Antigravity's CLI), and asks which agents may be checked for 
 account risk of each spelled out. Click **Start** when you're done. You can open it again from
 **Settings → Data → Show setup again**, and everything in it is also in Settings.
 
-<p align="center"><img src="docs/images/setup-window.png" width="600" alt="The setup window: Welcome to Agent Deck, 1 agent ready. Claude is ready; Codex and Antigravity are found with a Connect button each, and a How to sign in to Antigravity's CLI link; opencode is not on this Mac. Below, usage switches for Claude, Codex and Antigravity, each with what it asks and its account risk"></p>
+<p align="center"><img src="docs/images/setup-window.png" width="600" alt="The setup window: Welcome to AgentSignal, 1 agent ready. Claude is ready; Codex and Antigravity are found with a Connect button each, and a How to sign in to Antigravity's CLI link; opencode is not on this Mac. Below, usage switches for Claude, Codex and Antigravity, each with what it asks and its account risk"></p>
 
 ## Set it up (5 minutes)
 
@@ -183,14 +194,14 @@ The setup window does all of this. To do it by hand, open **Settings** (the gear
 
 1. **Click Install next to each agent you use.** Claude Code, Codex and Antigravity have a
    setting called *hooks*: commands they run when something happens, such as "a turn finished".
-   Install adds a hook that tells Agent Deck about it. It doesn't change anything else, backs up
+   Install adds a hook that tells AgentSignal about it. It doesn't change anything else, backs up
    the file first, and **Remove** undoes it. [Exactly which files change](docs/privacy.md#what-it-changes-on-your-mac).
 2. **Codex only: trust the hooks.** Codex won't run a new hook until you say so. Click
-   **Trust hooks** in Agent Deck: it asks Codex's own app server to trust Agent Deck's hooks, and
+   **Trust hooks** in AgentSignal: it asks Codex's own app server to trust AgentSignal's hooks, and
    only those. You can also do it in Codex: **Settings → Hooks** (**Trust all** approves every hook
    in the list), or `/hooks` in the CLI. On a new Mac, Codex's Hooks page stays empty until a
    project is open in Codex, so the button is the easy way there. Then start a new Codex chat.
-   Codex asks again for each login folder and after each reinstall; until then Agent Deck shows
+   Codex asks again for each login folder and after each reinstall; until then AgentSignal shows
    "not approved yet".
 3. **Optional: Claude usage from the status line.** Click **Install** on "Claude usage from
    Claude Code's status line". If you have your own status line, it keeps working.
@@ -198,7 +209,7 @@ The setup window does all of this. To do it by hand, open **Settings** (the gear
 Sessions show up when you send your next prompt. Sessions that were already open show up after
 their next prompt.
 
-You can also connect from the command line: `/Applications/AgentDeck.app/Contents/MacOS/AgentDeck install claude codex opencode agy statusline`
+You can also connect from the command line: `/Applications/AgentSignal.app/Contents/MacOS/AgentSignal install claude codex opencode agy statusline`
 
 ## Learn more
 
@@ -212,13 +223,13 @@ You can also connect from the command line: `/Applications/AgentDeck.app/Content
 
 ## For developers
 
-Agent Deck is a native Swift and SwiftUI app with **no third-party dependencies**. One binary is
+AgentSignal is a native Swift and SwiftUI app with **no third-party dependencies**. One binary is
 the menu bar app, the hook helper the agents call, and a small command-line tool.
 
 ```bash
 swift build                        # build
 ./scripts/test.sh                  # run the tests (no network or accounts needed)
-./scripts/build-app.sh --install   # build AgentDeck.app and copy it to /Applications
+./scripts/build-app.sh --install   # build AgentSignal.app and copy it to /Applications
 ```
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) for how it works inside, [CONTRIBUTING.md](CONTRIBUTING.md)
@@ -229,6 +240,6 @@ a security problem, see [SECURITY.md](SECURITY.md).
 
 [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE).
 
-In plain words: you can use Agent Deck for free, for anything, including at work, and you can read
+In plain words: you can use AgentSignal for free, for anything, including at work, and you can read
 and change the code. If you give a changed copy to others, or run a changed copy as a service
 others use, you must share your changes under the same license. Just using it asks nothing of you.

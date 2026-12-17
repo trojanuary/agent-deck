@@ -1,6 +1,6 @@
 # Architecture
 
-This document explains how Agent Deck is built and why it is built that way. For what the app
+This document explains how AgentSignal is built and why it is built that way. For what the app
 does and how to use it, see the [README](README.md). For how to build, test and send changes,
 see [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -20,21 +20,21 @@ see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## The big idea
 
-Every AI coding agent Agent Deck supports already has an official way to run a command when
+Every AI coding agent AgentSignal supports already has an official way to run a command when
 something happens: **hooks** for Claude Code, Codex and Antigravity, and a **plugin** for
-opencode. Agent Deck registers itself there. It never scrapes terminals, watches screens or
+opencode. AgentSignal registers itself there. It never scrapes terminals, watches screens or
 patches the agents.
 
 ```
  ┌──────────────┐   official hooks/plugin   ┌──────────────────────┐
  │ Claude Code  │   run:                    │                      │
  │ Codex        │ ────────────────────────▶ │  events.jsonl        │
- │ opencode     │   AgentDeck hook <agent>  │  (one line per event)│
+ │ opencode     │   AgentSignal hook <agent>  │  (one line per event)│
  │ Antigravity  │                           └──────────┬───────────┘
  └──────────────┘                                      │ read every second
                                                        ▼
                     ┌───────────────────────────────────────────────┐
-  Claude app        │ Agent Deck app (Store)                        │
+  Claude app        │ AgentSignal app (Store)                        │
   records, ───────▶ │ works out each session's status, project and  │
   opencode DB,      │ account; checks that processes are still alive│
   online checks     └──────────┬──────────────────────┬─────────────┘
@@ -42,7 +42,7 @@ patches the agents.
                         data.json (saved)      menu bar · window · notifications
 ```
 
-1. An agent fires a hook, which runs `AgentDeck hook <agent>`. This is the same binary as the app,
+1. An agent fires a hook, which runs `AgentSignal hook <agent>`. This is the same binary as the app,
    started in a tiny mode (`HookCLI.swift`).
 2. The helper reads the hook's JSON from stdin, adds where the agent runs (process id, terminal
    tab, host app), appends one line to `events.jsonl` and exits with status 0. It never goes
@@ -87,7 +87,7 @@ other than the known ones appears.
 **Never touch what isn't ours.** Logins are read only at the moment of a request, never stored,
 refreshed or logged. Antigravity's login and local server are never touched at all
 (see [Antigravity safety](docs/privacy.md#antigravity-safety)). Installing hooks backs up each settings
-file first and only adds entries tagged `AgentDeck`, so the user's own hooks are left alone.
+file first and only adds entries tagged `AgentSignal`, so the user's own hooks are left alone.
 
 **Time alone never changes a status.** A session only moves to a new status because an event,
 a process check or the user said so. This keeps the app honest: a "Working" card means the agent
@@ -95,7 +95,7 @@ said it was working.
 
 ## Source layout
 
-Everything lives in `Sources/AgentDeck/`. Files are organised by job, not by layer, so a change
+Everything lives in `Sources/AgentSignal/`. Files are organised by job, not by layer, so a change
 to one agent or one feature usually touches one or two files.
 
 | File | Job |
@@ -104,15 +104,15 @@ to one agent or one feature usually touches one or two files.
 | `Models.swift` | The data model: `AgentKind`, `SessionStatus`, `Session`, `Project`, `Account`, `HookEvent`, `AppData` |
 | `Store.swift` | The heart of the app. Reads events, applies status rules, groups sessions into projects, discovers accounts, tracks usage, builds the Attention list, sends notifications and saves |
 | `HookCLI.swift` | The hook and status line helper, plus `Paths` (where every file lives) |
-| `HookInstaller.swift` | Adds and removes Agent Deck's hooks, the opencode plugin and the status lines, with backups |
+| `HookInstaller.swift` | Adds and removes AgentSignal's hooks, the opencode plugin and the status lines, with backups |
 | `Actions.swift` | Open, Stop, Resume and New session: brings the right terminal tab or app to the front |
 | `Online.swift` | **Every network request** the app makes |
 | `ClaudeApp.swift` | Reads the Claude desktop app's local session records and project list (read-only) |
 | `CodexThreads.swift` | Reads the Codex app's chat list from its SQLite database (read-only) |
 | `OpenCode.swift` | Reads opencode's sessions from its SQLite database (read-only) |
 | `Demo.swift` | Writes made-up data for screenshots |
-| `LiveCheck.swift` | `AgentDeck check`: verifies the agents' file formats against your real files |
-| `Snapshot.swift` | `AgentDeck snapshot`: renders a view to a PNG |
+| `LiveCheck.swift` | `AgentSignal check`: verifies the agents' file formats against your real files |
+| `Snapshot.swift` | `AgentSignal snapshot`: renders a view to a PNG |
 | `Views/` | SwiftUI views: popover, cards, session details, main window, Settings, icons, theme |
 
 ### The Store
@@ -147,19 +147,19 @@ Some sessions are found by reading what other apps keep on disk, or by asking on
 | opencode | opencode's SQLite database |
 
 These formats are not promised to stay stable, which is why `scripts/test-live.sh` exists: it
-reads your real files and fails, naming the field, when something Agent Deck relies on changes.
+reads your real files and fails, naming the field, when something AgentSignal relies on changes.
 
 ### Usage limits
 
 Each account shows its 5-hour and weekly windows. Claude's come from the live usage check or, when
 offline, from numbers Claude Code saves locally through the status line. Codex's come from its
-app server or its logs. Antigravity's come through the agy CLI's own status line, so Agent Deck
+app server or its logs. Antigravity's come through the agy CLI's own status line, so AgentSignal
 never asks Google.
 
 ## Files on disk
 
-All app data is in `~/Library/Application Support/AgentDeck/` (override with
-`AGENTDECK_SUPPORT`; tests and the demo also override the home folder with `AGENTDECK_HOME`).
+All app data is in `~/Library/Application Support/AgentSignal/` (override with
+`AGENTSIGNAL_SUPPORT`; tests and the demo also override the home folder with `AGENTSIGNAL_HOME`).
 
 | File | What it is |
 | --- | --- |
@@ -184,11 +184,11 @@ There are two kinds of tests (details in [TESTS.md](TESTS.md)):
 
 ## Build and release
 
-- `scripts/build-app.sh` builds a release binary and wraps it in `AgentDeck.app`. With
+- `scripts/build-app.sh` builds a release binary and wraps it in `AgentSignal.app`. With
   `DEVELOPER_ID` set it signs with that Developer ID, the hardened runtime and a timestamp
-  (entitlements in `Resources/AgentDeck.entitlements`); otherwise with a local certificate if one
+  (entitlements in `Resources/AgentSignal.entitlements`); otherwise with a local certificate if one
   exists, else ad hoc. `--install` copies it to `/Applications`.
-- `scripts/make-dmg.sh` packages the app as `build/AgentDeck.dmg` with `dmgbuild`: a window with
+- `scripts/make-dmg.sh` packages the app as `build/AgentSignal.dmg` with `dmgbuild`: a window with
   an arrow to Applications (`scripts/dmg/`), signed too when `DEVELOPER_ID` is set.
   `scripts/notarize.sh` sends the app or DMG to Apple's notary service and staples the ticket.
   `scripts/check-dmg.sh` installs from the DMG and checks the signature, the stapled tickets and

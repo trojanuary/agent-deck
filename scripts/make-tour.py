@@ -50,7 +50,7 @@ for y in range(H):  # soft blue-violet wallpaper
     t = y / H
     d.line([(0, y), (W, y)], fill=(int(36 + 34 * t), int(44 + 12 * t), int(84 + 40 * t), 255))
 
-# menu bar with the real Agent Deck label: needs-you triangle and the count of things waiting
+# menu bar with the real AgentSignal label: needs-you triangle and the count of things waiting
 d.rectangle([0, 0, W, MENU], fill=(24, 27, 38, 240))
 d.text((40, MENU // 2), 'Terminal    Shell    Edit    View    Window', font=font(26, 'Medium'), fill=(230, 232, 240), anchor='lm')
 d.text((W - 40, MENU // 2), 'Thu 9:41 AM', font=font(26, 'Medium'), fill=(230, 232, 240), anchor='rm')

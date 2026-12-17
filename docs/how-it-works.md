@@ -1,4 +1,4 @@
-# How Agent Deck works
+# How AgentSignal works
 
 [← README](../README.md) · [Guide](guide.md) · [How it works](how-it-works.md) · [Privacy and safety](privacy.md) · [Troubleshooting](troubleshooting.md)
 
@@ -6,12 +6,12 @@
  ┌──────────────┐   each agent's official   ┌──────────────────────┐
  │ Claude Code  │   hooks or plugin run:    │                      │
  │ Codex        │ ────────────────────────▶ │  events.jsonl        │
- │ opencode     │   AgentDeck hook <agent>  │  (one line per event)│
+ │ opencode     │   AgentSignal hook <agent>  │  (one line per event)│
  │ Antigravity  │                           └──────────┬───────────┘
  └──────────────┘                                      │ read every second
                                                        ▼
                     ┌───────────────────────────────────────────────┐
-  Claude app        │ Agent Deck app                                │
+  Claude app        │ AgentSignal app                                │
   records, ───────▶ │ works out each session's status, project and  │
   opencode list,    │ account; checks that processes are still alive│
   online checks     └──────────┬──────────────────────┬─────────────┘
@@ -20,8 +20,8 @@
 ```
 
 1. Each agent has an official way to run a command when something happens: **hooks** for Claude,
-   Codex and Antigravity, and a **plugin** for opencode. Agent Deck adds itself there.
-2. When something happens, the agent runs `AgentDeck hook <agent>`. That's the same app in a tiny
+   Codex and Antigravity, and a **plugin** for opencode. AgentSignal adds itself there.
+2. When something happens, the agent runs `AgentSignal hook <agent>`. That's the same app in a tiny
    mode that takes a few milliseconds. It notes where the agent runs (its process, terminal tab and
    app), adds one line to `events.jsonl`, and exits. If you enable menu bar approvals, permission hooks wait for an answer or time out.
 3. The app reads new lines every second, updates the sessions and saves them to `data.json`.
@@ -30,7 +30,7 @@
 
 ### The files
 
-Session files are in `~/Library/Application Support/AgentDeck/`:
+Session files are in `~/Library/Application Support/AgentSignal/`:
 
 | File | What it is |
 | --- | --- |
@@ -42,14 +42,14 @@ Session files are in `~/Library/Application Support/AgentDeck/`:
 | `agy-statusline-passthrough` | Your previous agy status line command, if any. |
 | `data-unreadable-<time>.json` | Only if `data.json` ever failed to load: the old file, kept instead of being overwritten. |
 
-## Sessions Agent Deck finds without hooks
+## Sessions AgentSignal finds without hooks
 
-Besides hooks, Agent Deck reads a few things on your Mac so it can show sessions that hooks
+Besides hooks, AgentSignal reads a few things on your Mac so it can show sessions that hooks
 can't reach. It only **reads** these; it never changes them.
 
 - **Claude app sessions:** the app keeps a small record for each Code tab and SSH session (and
   Cowork sessions before November 2026).
-  Agent Deck reads the title, folder, times, SSH host and "waiting for you" flags, and nothing
+  AgentSignal reads the title, folder, times, SSH host and "waiting for you" flags, and nothing
   else (not your name or email). SSH sessions show the SSH host as their machine.
 - **Claude app projects:** projects you start in the Claude app run in the cloud, and the app
   only keeps their name on your Mac. Each new one shows up as a grey Claude session in an
@@ -65,7 +65,7 @@ can't reach. It only **reads** these; it never changes them.
   coordinator runs in the cloud: it is the grey **Untracked** card named after the project.
 - **Cloud sessions working in a folder on your Mac:** the Claude app notes each command such a
   session runs here in its own log (`~/Library/Logs/Claude/main.log`), without the command itself.
-  Agent Deck reads the time and session id of those lines, from the end of the log, so the grey
+  AgentSignal reads the time and session id of those lines, from the end of the log, so the grey
   card can say when its cloud sessions were last active here.
 - **opencode:** its local session list, as a fallback when the plugin isn't installed.
 - **Cloud sessions:** your Claude Code cloud sessions and Codex cloud tasks. These are online
@@ -77,10 +77,10 @@ A few things that may surprise you:
   gives three cards. Clear the stopped ones when you're done. Each card takes the name Claude Code
   gives that conversation (kept in its transcript in `~/.claude/projects`; a name you typed with
   `/rename` comes first), or your first request until it has one. Only those lines are read.
-- **Remote Control** starts a new Claude Code session each time it connects. Agent Deck shows only
+- **Remote Control** starts a new Claude Code session each time it connects. AgentSignal shows only
   the newest one per folder and hides the rest, unless an older one is still running. Threads of a
   Claude project are not hidden this way: each is its own work.
-- **Stopping a turn with Esc** sends no hook. Agent Deck reads Claude Code's own session file in
+- **Stopping a turn with Esc** sends no hook. AgentSignal reads Claude Code's own session file in
   `~/.claude/sessions` instead, so the card goes to Finished within a few seconds. The same file
   gives the session's name, and tells it when a session was sent to the background, so the
   original card doesn't stay Working.
@@ -89,7 +89,7 @@ A few things that may surprise you:
 - **Each card's small second line says where the session stands.** For a Claude app session that
   is the app's own one-line note after its latest turn. Otherwise it is your latest request to
   that agent (without pasted output). Claude and Codex hand it to
-  Agent Deck with each request; Antigravity's is shown if its event carries one. Only the first
+  AgentSignal with each request; Antigravity's is shown if its event carries one. Only the first
   200 characters are kept, in `data.json` on your Mac.
 - **Stopped sessions are never hidden for you.** Once some have been stopped for two days, the
   Attention list and one pop-up tell you, each with two buttons. **Show** outlines those sessions
@@ -100,22 +100,22 @@ A few things that may surprise you:
   the session later.
 - **Hidden sessions come back by themselves** when the agent becomes active there again.
 - **Remote Control on a session running on this Mac** doesn't add a second card. Claude Code notes
-  which cloud copy belongs to it (in `~/.claude/sessions`), and Agent Deck shows only the local card.
+  which cloud copy belongs to it (in `~/.claude/sessions`), and AgentSignal shows only the local card.
 
 ## What it can't track
 
-Agent Deck only knows what the agents tell it or leave on your Mac. Here is where that runs out:
+AgentSignal only knows what the agents tell it or leave on your Mac. Here is where that runs out:
 
 | What | What you see | Why |
 | --- | --- | --- |
 | **Claude project threads that run in the cloud** (and other cloud sessions given a folder on your Mac) | With **Cloud sessions** on, each one gets its own card with its real title and status, under its project (see [Going online](privacy.md#going-online-exactly-what-it-does)). If it can't be looked up, one grey **Untracked** card per folder says how many cloud sessions it stands for and when one last ran a command on your Mac. A thread that was never given a folder on this Mac shows nothing, so the same project can show different threads on two Macs (see [Using more than one Mac](../README.md#using-more-than-one-mac)). The project's own chat never shows | The Mac keeps only their ids. Anthropic's session list leaves them out, so each is asked for by id. |
 | **Claude chats and newer Cowork sessions** in the Claude app | Nothing | Chats live only on claude.ai (see [Ideas for later](#ideas-for-later)). Since November 2026, Cowork runs inside the Claude app's own virtual machine and no longer leaves a record on your Mac. Code tab sessions are still tracked. |
-| **Antigravity agents running remotely** | Nothing | Reaching them would mean using Antigravity's login or its local server, which Agent Deck never does (see [Antigravity safety](privacy.md#antigravity-safety)). |
+| **Antigravity agents running remotely** | Nothing | Reaching them would mean using Antigravity's login or its local server, which AgentSignal never does (see [Antigravity safety](privacy.md#antigravity-safety)). |
 | **Agents on another computer** (SSH, Parsec), except Claude app SSH sessions | Nothing, unless you add it by hand. Claude Code there with **Remote Control** on does show up, as "Another computer" (Anthropic's list doesn't say which one), in its repo's project | Hooks only run on the machine the agent runs on. Use **+ New → Track a session by hand**. |
 | **Sessions started before you clicked Install**, or with hooks removed | Nothing until the next event | Status comes from each agent's hooks. |
 | **Claude and Codex cloud sessions** | Status up to 2 minutes late; only the last 24 hours | They're checked every 2 minutes, and only while **Cloud sessions** is on. |
-| **An agent that ends without saying so** (crash, closed window, killed process) | May stay **Working** | Agent Deck never changes a status just because time passed. Terminal sessions are marked Stopped when their process is gone (or its number now belongs to a newer program); otherwise click the card and use **Mark as…**. |
-| **Antigravity usage** | Gemini models only, updated when you click ↻ | Agent Deck never asks Google itself; it reads what agy reports. |
+| **An agent that ends without saying so** (crash, closed window, killed process) | May stay **Working** | AgentSignal never changes a status just because time passed. Terminal sessions are marked Stopped when their process is gone (or its number now belongs to a newer program); otherwise click the card and use **Mark as…**. |
+| **Antigravity usage** | Gemini models only, updated when you click ↻ | AgentSignal never asks Google itself; it reads what agy reports. |
 | **Claude limits on free plans**, and token counts per session | Nothing | Free plans have no limits to show (Team and Enterprise seats haven't been tested); per-session token counts aren't built yet. |
 
 ## Ideas for later

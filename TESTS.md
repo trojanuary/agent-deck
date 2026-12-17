@@ -1,4 +1,4 @@
-# Agent Deck tests
+# AgentSignal tests
 
 Run them with:
 
@@ -6,9 +6,9 @@ Run them with:
 ./scripts/test.sh     # runs `swift test` and writes build/TEST-REPORT.md
 ```
 
-Every test works inside a temporary fake home folder and a fake Agent Deck data folder (see
-`Tests/AgentDeckTests/TestSupport.swift`). No test reads or changes your real `~/.claude`,
-`~/.codex*`, `~/.gemini`, opencode data or Agent Deck data. `test_X05` checks this.
+Every test works inside a temporary fake home folder and a fake AgentSignal data folder (see
+`Tests/AgentSignalTests/TestSupport.swift`). No test reads or changes your real `~/.claude`,
+`~/.codex*`, `~/.gemini`, opencode data or AgentSignal data. `test_X05` checks this.
 
 The suite needs only macOS and Swift: no accounts, no network, no agents installed. It runs on
 every push on a GitHub Actions macOS runner. The online checks are covered too, with fake logins
@@ -68,7 +68,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | P24 | A Codex login that expired shows "expired", not also "hooks aren't approved". | ✅ |
 | P25 | A session that goes from working to finished or stopped, or starts waiting for you, gets an unread dot (and a pop-up); other changes don't. | ✅ |
 | P26 | A `data.json` that can't be read is kept aside as `data-unreadable-<time>.json`, not replaced by empty data. | ✅ |
-| P27 | `AgentDeck demo` refuses to run without its own `AGENTDECK_SUPPORT` folder, so your real data stays. | ✅ |
+| P27 | `AgentSignal demo` refuses to run without its own `AGENTSIGNAL_SUPPORT` folder, so your real data stays. | ✅ |
 
 ### Usage and accounts (`UsageTests`)
 | Test | Checks | Result |
@@ -97,23 +97,24 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 ### Installing hooks (`HookInstallerTests`)
 | Test | Checks | Result |
 | --- | --- | --- |
-| H01 | Installing Claude hooks keeps your own settings and hooks, adds one Agent Deck entry per event, and makes a backup. | ✅ |
+| H01 | Installing Claude hooks keeps your own settings and hooks, adds one AgentSignal entry per event, and makes a backup. | ✅ |
 | H02 | Installing twice adds no duplicates. | ✅ |
-| H03 | Uninstalling removes only Agent Deck's entries. | ✅ |
+| H03 | Uninstalling removes only AgentSignal's entries. | ✅ |
 | H04 | Codex hooks go into every Codex login folder, each naming its own folder. | ✅ |
-| H05 | Antigravity gets only its own `agent-deck` block, and other tools' hooks stay. | ✅ |
+| H05 | Antigravity gets only its own `agentsignal` block, and other tools' hooks stay. | ✅ |
 | H06 | Your own Claude status line keeps working, and comes back on uninstall. | ✅ |
 | H07 | The permission hook gets a longer timeout than the others; Codex's SessionEnd and Interrupt hooks stay at 3 s, Codex's limit. | ✅ |
 | H08 | Settings shows Codex hooks as "not approved yet" until Codex records your approval in config.toml. | ✅ |
-| H09 | The opencode plugin is written to opencode's plugins folder, reports through `AgentDeck hook opencode`, never goes online, and is removed cleanly. | ✅ |
+| H09 | The opencode plugin is written to opencode's plugins folder, reports through `AgentSignal hook opencode`, never goes online, and is removed cleanly. | ✅ |
 | H10 | Installing Antigravity also sets the agy CLI's status line. Your own status line keeps running through ours and comes back, with its other settings, when you remove it. | ✅ |
 | H11 | Claude hooks installed by an older version get new events (like StopFailure) by themselves at launch; your own hooks stay, and hooks you never turned on aren't added. | ⏳ |
 | H13 | Codex hooks show as "not approved yet" again after they change (the app moved), even though Codex still holds the old approval. | ✅ |
-| H14 | Approving someone else's Codex hooks doesn't count as approving Agent Deck's. | ✅ |
-| H15 | Run from the disk image or macOS's temporary copy, Agent Deck connects nothing and leaves working hooks alone; removing still works. | ✅ |
+| H14 | Approving someone else's Codex hooks doesn't count as approving AgentSignal's. | ✅ |
+| H15 | Run from the disk image or macOS's temporary copy, AgentSignal connects nothing and leaves working hooks alone; removing still works. | ✅ |
 | H16 | Connecting Codex before signing in says to sign in first and doesn't mark Codex as connected. | ✅ |
 | H17 | One broken Codex `hooks.json` stops the install before any Codex folder is changed. | ✅ |
 | H18 | A broken Antigravity CLI settings file stops the install before `hooks.json` is changed. | ✅ |
+| H19 | Hooks added by Agent Deck (the old name) are replaced by ones that run AgentSignal, and its old opencode plugin is removed. | ✅ |
 
 ### The hook helper, run as a real program (`HookCLITests`)
 | Test | Checks | Result |
@@ -124,11 +125,11 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | C04 | Garbage input never makes the hook fail, so it can't break an agent. | ✅ |
 | C05 | The hook finishes in well under a second. | ✅ |
 | C06 | A permission hook doesn't wait when menu bar answering is off. | ✅ |
-| C07 | With answering on, Allow from Agent Deck reaches the agent. | ✅ |
+| C07 | With answering on, Allow from AgentSignal reaches the agent. | ✅ |
 | C08 | With no answer, the hook gives up after its timeout and the agent shows its own prompt. | ✅ |
 | C09 | The status line helper records limits. | ✅ |
 | C10 | The status line helper still runs your own status line. | ✅ |
-| C11 | `AgentDeck install` and `uninstall` from the command line work. | ✅ |
+| C11 | `AgentSignal install` and `uninstall` from the command line work. | ✅ |
 | C12 | The popover and main window draw without crashing. | ✅ |
 
 ### opencode (`OpenCodeTests`)
@@ -137,7 +138,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | O01 | Busy, finished, idle-for-hours and archived sessions get the right status, and nothing is busy once opencode is closed. | ✅ |
 | O02 | Only the session table is queried, never accounts, credentials or tokens. | ✅ |
 | O03 | Recent top-level sessions are read, and sub-agents and old sessions are skipped. | ✅ |
-| O04 | A busy opencode session appears in Agent Deck, and long-finished ones aren't added. | ✅ |
+| O04 | A busy opencode session appears in AgentSignal, and long-finished ones aren't added. | ✅ |
 | O05 | No opencode installed means no sessions and no errors. | ✅ |
 | O06 | A session opencode no longer lists (for example, deleted when you closed it) becomes Stopped. | ✅ |
 
@@ -149,13 +150,13 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | A03 | An SSH session from the Code tab shows its host as the machine. A Cowork session shows its folder. Old sessions aren't added, and the account name and email in Cowork records are never kept. | ✅ |
 | A04 | A Code tab session that also sends hook events keeps the hooks' status but takes the app's title. | ✅ |
 | A05 | Remote Control starts a new session each time it connects; only the newest one per folder is shown, and the older ones are hidden, unless their process still runs. | ⏳ |
-| A06 | Claude app projects (the app's cloud projects) become Agent Deck projects, each with one grey Untracked Claude session: the newest five the first time, then each new one. Opening one again moves its card up instead of adding a second. A removed one stays gone. A session one starts on this Mac joins it. The card says how many cloud sessions use the folder and, from the Claude app's log, when one last ran a command on this Mac. | ⏳ |
+| A06 | Claude app projects (the app's cloud projects) become AgentSignal projects, each with one grey Untracked Claude session: the newest five the first time, then each new one. Opening one again moves its card up instead of adding a second. A removed one stays gone. A session one starts on this Mac joins it. The card says how many cloud sessions use the folder and, from the Claude app's log, when one last ran a command on this Mac. | ⏳ |
 | A07 | A Claude Code session with Remote Control is one card: its copy in Anthropic's list (cse_/session_ prefix) and the app's early record card are dropped. | ✅ |
 | A08 | Sessions in folders inside your home folder get their own projects instead of one project named after you; old data is fixed. | ✅ |
 | A09 | Claude Code's own session file fixes what hooks miss: a turn stopped with Esc goes from Working to Finished, a session sent to the background leaves no stuck Working card, a card left behind by /clear in the same process is Stopped, and a real session name replaces the folder name. | ⏳ |
 | A10 | Sessions without a folder share one Unsorted project (old duplicates are merged), and get the agent's name as title. A session started in your home folder is titled "Home folder". | ⏳ |
 | A11 | A Claude project thread gets its own name, not the project's: the app's title, or, when the app left it untitled, the person's first request (their message or the words a coordinator quoted), else the coordinator's note. The app's later title replaces that guess, a name you gave stays, and older threads in the same folder are not hidden. | ⏳ |
-| A12 | Claude Code sessions started in the same folder don't all read as the folder: each takes Claude Code's own name for it from its transcript (the name you typed with /rename first, else its newest own name), or your first request if it has none yet. A later name from Claude Code replaces it; a name you gave the card stays. A session from before Agent Deck kept requests gets its latest one from the same transcript. | ⏳ |
+| A12 | Claude Code sessions started in the same folder don't all read as the folder: each takes Claude Code's own name for it from its transcript (the name you typed with /rename first, else its newest own name), or your first request if it has none yet. A later name from Claude Code replaces it; a name you gave the card stays. A session from before AgentSignal kept requests gets its latest one from the same transcript. | ⏳ |
 | A13 | A Claude project thread's card takes the name the thread gave itself (the newest, also over the app's first title), else the heading of its first task list, else the coordinator's note. The card's second line is the Claude app's note on where the session stands, until you ask something new; pasted output is left out of the request line. A terminal session Claude Code hasn't named yet takes its Remote Control copy's name, and that copy still gets no card. | ⏳ |
 
 ### Cloud sessions (`CloudTests`)
@@ -172,7 +173,7 @@ None of these go online. They check how the answers are read and shown.
 ### Online checks with fake logins (`FakeLoginTests`)
 These run the real online code from start to finish, but against fakes: a fake Claude login file,
 a fake Anthropic server inside the test (no request leaves the test), and a fake `codex` program
-that answers like the real one. With a fake home, Agent Deck never reads the real keychain or runs
+that answers like the real one. With a fake home, AgentSignal never reads the real keychain or runs
 the real Codex CLI.
 
 | Test | Checks | Result |
@@ -184,7 +185,7 @@ the real Codex CLI.
 | L12 | Before the setup window's Start, no request is sent and no sign-in is read, even with a valid login. | ✅ |
 | L04 | A "too many requests" answer makes that check wait an hour, even if you click refresh. | ✅ |
 | L05 | Live Codex usage through the fake `codex app-server`: windows, plan "Business Prolite", Business label. It skips the notices sent before the answer. | ✅ |
-| L06 | Codex cloud tasks through the fake `codex cloud list`. An expired login shows in Attention with the right sign-in command. Agent Deck only ever asks Codex for `app-server` and `cloud list`, and never uses its own network code for Codex. | ✅ |
+| L06 | Codex cloud tasks through the fake `codex cloud list`. An expired login shows in Attention with the right sign-in command. AgentSignal only ever asks Codex for `app-server` and `cloud list`, and never uses its own network code for Codex. | ✅ |
 | L07 | Clicking refresh runs a fake `agy -p /usage` (nothing runs it before), using the tab-separated layout agy prints without a terminal, and only the Gemini lines are kept; an unused window shows no reset time. | ✅ |
 | L08 | agy's terminal layout (aligned columns, local time) is read too. | ✅ |
 | L09 | A second Codex login folder in the same Business workspace adds no extra card. | ✅ |
