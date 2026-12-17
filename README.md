@@ -178,7 +178,7 @@ cd agentsignal
 ```
 </details>
 
-An icon (a stack of squares) appears in the menu bar, and the first time, a **setup window**
+An icon (a small traffic light) appears in the menu bar, and the first time, a **setup window**
 opens. It lists the agents it found on your Mac with a **Connect** button each, walks you through
 signing in to agy (Antigravity's CLI), and asks which agents may be checked for usage, with the
 account risk of each spelled out. Click **Start** when you're done. You can open it again from

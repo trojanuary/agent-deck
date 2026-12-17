@@ -32,7 +32,7 @@ def draw(scale):
     pen.text((centre, 270 * scale), "Drag AgentSignal to Applications", font=title, fill=INK, anchor="mm")
     pen.line(s(WIDTH / 2 - 150, 296, WIDTH / 2 + 150, 296), fill=RULE, width=scale)
     pen.text((centre, 318 * scale), "Then open it from Applications", font=strong, fill=INK, anchor="mm")
-    pen.text((centre, 338 * scale), "Its icon, a stack of squares, appears in the menu bar.", font=body, fill=MUTED, anchor="mm")
+    pen.text((centre, 338 * scale), "Its icon, a small traffic light, appears in the menu bar.", font=body, fill=MUTED, anchor="mm")
     return image
 
 
