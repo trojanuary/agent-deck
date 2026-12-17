@@ -1,21 +1,21 @@
-# Agent Deck guide
+# AgentSignal guide
 
 [← README](../README.md) · [Guide](guide.md) · [How it works](how-it-works.md) · [Privacy and safety](privacy.md) · [Troubleshooting](troubleshooting.md)
 
 A tour of everything in the app. New here? Start with the [README](../README.md).
 
-## Words used in Agent Deck
+## Words used in AgentSignal
 
 | Word | What it means |
 | --- | --- |
-| **Hook** | A setting in Claude Code, Codex or Antigravity that runs a command when something happens, such as "a turn finished". It's the agent's own, documented feature. Agent Deck adds a hook that writes one line to a file on your Mac, so it knows what each session is doing. |
-| **Install / Remove** | Adds or takes out Agent Deck's hooks for one agent. See [what Install changes](privacy.md#what-it-changes-on-your-mac). |
+| **Hook** | A setting in Claude Code, Codex or Antigravity that runs a command when something happens, such as "a turn finished". It's the agent's own, documented feature. AgentSignal adds a hook that writes one line to a file on your Mac, so it knows what each session is doing. |
+| **Install / Remove** | Adds or takes out AgentSignal's hooks for one agent. See [what Install changes](privacy.md#what-it-changes-on-your-mac). |
 | **Session** | One conversation with an agent. Starting Claude Code three times gives three sessions. |
 | **Needs you** | The agent is waiting for a permission ("Allow Bash: npm test?") or an answer. |
 | **Attention** | The list at the top of the popover of things that aren't sessions but need you: a nearly used-up limit, an expired login, hooks not set up. |
-| **Untracked** | A grey card for something Agent Deck knows exists but can't see the status of, such as a Claude app project that runs in the cloud. |
+| **Untracked** | A grey card for something AgentSignal knows exists but can't see the status of, such as a Claude app project that runs in the cloud. |
 | **5-hour / Weekly limit** | The usage windows of a Claude or Codex subscription. Each resets at its own time. **Weekly Fable** is a weekly limit for one Claude model (Fable). |
-| **Status line** | The line Claude Code and the agy CLI show under the prompt. Agent Deck can read your limits from it. |
+| **Status line** | The line Claude Code and the agy CLI show under the prompt. AgentSignal can read your limits from it. |
 | **Remote Control** | A Claude Code feature that lets you drive a session on your Mac from claude.ai or the phone app. |
 | **Cloud session** | A Claude Code or Codex session that runs on Anthropic's or OpenAI's servers rather than your Mac. |
 | **agy** | The Antigravity command-line tool. |
@@ -23,7 +23,7 @@ A tour of everything in the app. New here? Start with the [README](../README.md)
 
 ## First launch: the setup window
 
-The first time you open Agent Deck, a setup window lists **Claude, Codex, Antigravity and
+The first time you open AgentSignal, a setup window lists **Claude, Codex, Antigravity and
 opencode**: *Ready* when its hooks are in, *Found on this Mac* with a **Connect** button, or *Not on
 this Mac*. Codex shows a **Trust hooks** button: Codex runs new hooks only once they are trusted.
 
@@ -34,14 +34,14 @@ this Mac*. Codex shows a **Trust hooks** button: Codex runs new hooks only once 
 3. Google Antigravity shows *"Paste this code into your application"*. Click **Copy to clipboard**.
 4. Back in the terminal where agy waits, paste the code (⌘V) and press Return.
 
-The code goes to agy, never to Agent Deck. The window also has the **Show agent usage?** switches
+The code goes to agy, never to AgentSignal. The window also has the **Show agent usage?** switches
 (one per agent, each with its risk), cloud sessions, the Claude status line, a short privacy
 summary, notifications and launch at login. **Start** opens the main window. Open it again any time
 from **Settings → Data → Show setup again**.
 
 ## Light or dark
 
-Agent Deck is dark by default. Pick **Light** or **Match macOS** in **Settings → Appearance**.
+AgentSignal is dark by default. Pick **Light** or **Match macOS** in **Settings → Appearance**.
 
 <p align="center"><img src="images/light-popover.png" width="285" alt="The popover in light mode"></p>
 
@@ -71,13 +71,13 @@ Two days before Claude Code's sign-in ends (the date `claude auth login` is need
 also get one pop-up and an Attention item; click it to copy the command. Codex has no such date
 (an expired Codex login shows in Attention), and Antigravity's sign-in is never read.
 
-**Allowing the pop-ups.** Agent Deck asks macOS for permission when it first opens; click
-**Allow**. If they end up blocked, Attention says so, and clicking it opens Agent Deck's page in
+**Allowing the pop-ups.** AgentSignal asks macOS for permission when it first opens; click
+**Allow**. If they end up blocked, Attention says so, and clicking it opens AgentSignal's page in
 macOS Notifications settings. Settings shows whether macOS allows them, with **Send a test**.
 Turn the pop-ups off there with **Notify when an agent needs you, finishes or stops**.
 
 <p align="center">
-  <img src="images/notifications-blocked.png" width="285" alt="Attention: macOS blocks Agent Deck's pop-ups">
+  <img src="images/notifications-blocked.png" width="285" alt="Attention: macOS blocks AgentSignal's pop-ups">
   &nbsp;&nbsp;
   <img src="images/settings-notifications.png" width="330" alt="Settings: Notify when an agent needs you, finishes or stops. Allowed by macOS. Send a test">
 </p>
@@ -112,8 +112,8 @@ From top to bottom:
    - The **eye** hides an item until something changes (for example, a new limit window starts).
    - Click the **ATTENTION** header to fold the list away.
 5. **Session cards**, grouped by status. Click a group's header (NEEDS YOU, WORKING, FINISHED, STOPPED, UNTRACKED) to fold it;
-   folded, it shows how many cards it hides, and Agent Deck remembers it. **UNTRACKED** holds your
-   Claude app projects in grey: they run in the cloud, where Agent Deck can't see their status.
+   folded, it shows how many cards it hides, and AgentSignal remembers it. **UNTRACKED** holds your
+   Claude app projects in grey: they run in the cloud, where AgentSignal can't see their status.
    Each card shows:
    - the **agent icon**, with a small badge for the account: a green person for Personal, a purple
      briefcase for Business;
@@ -128,11 +128,11 @@ From top to bottom:
    - **Open** appears on Finished and Needs you cards, and on any card when you hover. It reads
      **Open in App** when the session runs in a desktop app rather than a terminal. Hovering shows small buttons: on a Working card **✓** (mark finished), **■ Stop** and
      **hide** (the crossed-out eye); on a stopped card **▶ Resume** and hide. For a terminal session ■ interrupts it
-     and ▶ resumes it in a new terminal (see [Open, Stop, Resume](#open-stop-resume)). Agent Deck can't reach
+     and ▶ resumes it in a new terminal (see [Open, Stop, Resume](#open-stop-resume)). AgentSignal can't reach
      sessions in an app or the cloud, so there ■ only marks it stopped and ▶ opens it.
 6. **Clear** next to STOPPED hides all stopped sessions at once.
 7. **Mark as…** in a Working or Needs you session's details (click its card) sets it to Finished
-   or Stopped yourself, handy when an agent ended without telling Agent Deck. If the agent sends a
+   or Stopped yourself, handy when an agent ended without telling AgentSignal. If the agent sends a
    new event later, its real status wins. The same choice is in the ⋯ menu in the Projects tab and
    in the main window's right-click menu.
 
@@ -146,7 +146,7 @@ From top to bottom:
 | **Finished** | The turn is done and it's waiting for your next prompt | The agent's "turn finished" event |
 | **Stopped** | The session ended, or its process is gone | A "session end" event, or the process exited |
 
-A session only changes status when the agent says so. Agent Deck never guesses from a timer.
+A session only changes status when the agent says so. AgentSignal never guesses from a timer.
 
 ## Session details
 
@@ -169,10 +169,10 @@ Open the **Projects** tab to see one card per project, with how many sessions ar
 each status. **Click a card** to list its sessions under it, and click a session for its details.
 
 - **Edit, hide or remove:** click **⋯** on a card (or right-click it) to rename, hide or remove
-  the project. Removing a project also removes its sessions from Agent Deck. With a card open,
+  the project. Removing a project also removes its sessions from AgentSignal. With a card open,
   hover a session and click its **⋯** (or right-click it) to open, rename, move, hide or remove it.
   Renaming happens in place: type the new name and press Return, or Escape to cancel. Nothing
-  here changes the agents themselves, only what Agent Deck shows.
+  here changes the agents themselves, only what AgentSignal shows.
 
 <p align="center"><img src="images/popover-projects.png" width="285" alt="The popover in Projects mode: one card per project with its agents, machine, folder and status counts"></p>
 
@@ -182,11 +182,11 @@ each status. **Click a card** to list its sessions under it, and click a session
 - A project is created **automatically** the first time an agent runs in a new folder, named
   after that folder. Sessions in a subfolder join the parent folder's project, except for your home
   folder: a session started right in ~ goes to **Home folder**, and folders inside it get their own projects.
-- Chats in a **Codex app project** go into an Agent Deck project with the same name. Codex chats
+- Chats in a **Codex app project** go into an AgentSignal project with the same name. Codex chats
   started without a project go into one **Codex chats** project.
 - **Claude app projects** (the projects you start in the Claude app, which run in the cloud)
   also get a card, with one grey Claude session marked **Untracked** (☁︎). The Claude app keeps
-  only their names on your Mac, so Agent Deck can't tell whether they're working. Sessions such a
+  only their names on your Mac, so AgentSignal can't tell whether they're working. Sessions such a
   project starts on your Mac, in a folder with the same name, join its card. The first time, only
   your five newest are added; after that each new one is. One you hide or remove stays gone.
 - Cloud sessions join the project whose name matches their repository.
@@ -215,7 +215,7 @@ Attention opens this tab on that card.
   show this agent's limits."* **Allow…** opens **Show agent usage?**, which says what the check does
   and its risk, with **Allow** and **Don't allow**. Live Claude and Codex usage are on unless you
   turned them off; Antigravity's is off until you allow it.
-- **Antigravity** (Gemini models only): once allowed, click **↻** and Agent Deck runs `agy -p /usage`, the
+- **Antigravity** (Gemini models only): once allowed, click **↻** and AgentSignal runs `agy -p /usage`, the
   same command you'd type, and reads the result. It never does this on its own, only when you
   click. The numbers also fill in by themselves while you use the agy CLI in a terminal (see
   below). **✎** still lets you type them in.
@@ -226,7 +226,7 @@ Where the numbers come from:
 | --- | --- |
 | Claude | **Live:** asks Anthropic every 10 minutes, the same request Claude Code's `/usage` makes. **Local:** the last numbers Claude Code saved, and its status line. |
 | Codex | **Live:** asks Codex's own `codex app-server` every 10 minutes. **Local:** the limits Codex writes into its session logs. |
-| Antigravity | **When you click ↻:** runs `agy -p /usage`. **Local:** the agy CLI hands its own quota to its status line command, which Agent Deck installs. Only the Gemini models' 5-hour and weekly limits. |
+| Antigravity | **When you click ↻:** runs `agy -p /usage`. **Local:** the agy CLI hands its own quota to its status line command, which AgentSignal installs. Only the Gemini models' 5-hour and weekly limits. |
 | opencode | It has no plan limits. |
 
 "Live" checks can be turned off in Settings. See [Going online](privacy.md#going-online-exactly-what-it-does).
@@ -241,7 +241,7 @@ Open it with the **⤢** expand button in the popover, or ⌘O. It shows everyth
   accounts. Hover an account to see its email. Right-click an item to
   rename, edit or remove it. **Hidden** (when you have hidden sessions) lists them so you can show them again.
 - **Renaming:** double-click a project's name (or hover it and click ✎), or right-click a session
-  → **Rename…**. The new name is Agent Deck's own; the agent itself isn't changed, and its title
+  → **Rename…**. The new name is AgentSignal's own; the agent itself isn't changed, and its title
   won't replace yours later.
 - **Table:** sessions grouped by project, A to Z. Inside a project the rows start with the newest activity on top; click a column's title to sort by it, and again to turn the order round. Each group's header shows the project, its number of sessions and a count per status. Hover an account to see its email. Drag a column edge to resize it. Double-click a row to
   open the session; right-click for more, such as *Move to project*.
@@ -255,7 +255,7 @@ two tabs:
 
 - **Start it here:** opens a terminal in a folder you pick and starts the agent you pick, with the
   account you pick. Choose Terminal or Ghostty in Settings.
-- **Track a session by hand:** for anything Agent Deck can't see by itself, such as an agent on
+- **Track a session by hand:** for anything AgentSignal can't see by itself, such as an agent on
   another computer over SSH or Parsec. Give it a title, project, machine, folder and status. Agent
   Deck never changes it on its own; you set its status from its details.
 

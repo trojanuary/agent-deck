@@ -1,5 +1,5 @@
-# Builds and tests Agent Deck on every push and pull request.
-# Needs no logins: the tests use fake home folders, and AGENTDECK_OFFLINE keeps the app off the network.
+# Builds and tests AgentSignal on every push and pull request.
+# Needs no logins: the tests use fake home folders, and AGENTSIGNAL_OFFLINE keeps the app off the network.
 name: CI
 
 on:
@@ -19,7 +19,7 @@ jobs:
   test:
     runs-on: macos-26
     env:
-      AGENTDECK_OFFLINE: "1"
+      AGENTSIGNAL_OFFLINE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,7 +35,7 @@ jobs:
         run: scripts/test.sh
 
       - name: Draw the setup window, to check its layout
-        run: .build/debug/AgentDeck snapshot setup build/setup.png
+        run: .build/debug/AgentSignal snapshot setup build/setup.png
 
       - name: Upload the screenshots
         uses: actions/upload-artifact@v4
@@ -64,6 +64,6 @@ jobs:
       - name: Upload the DMG
         uses: actions/upload-artifact@v4
         with:
-          name: AgentDeck-dmg
-          path: build/AgentDeck.dmg
+          name: AgentSignal-dmg
+          path: build/AgentSignal.dmg
           retention-days: 14

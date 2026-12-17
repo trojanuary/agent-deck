@@ -24,16 +24,16 @@ from the first request:
   "Claude Code-credentials" (or `~/.claude/.credentials.json` if Claude Code keeps it there).
   macOS may ask once whether `security` may use it; click **Always Allow**. It's never saved,
   logged, refreshed or sent anywhere else.
-- **Your Codex login is never sent by Agent Deck.** Codex's own program makes these requests, just
+- **Your Codex login is never sent by AgentSignal.** Codex's own program makes these requests, just
   as if you typed `codex cloud list` yourself.
-- **All in one file.** Every network request Agent Deck makes itself is in
-  `Sources/AgentDeck/Online.swift`, and a test fails if networking appears anywhere else. The two
+- **All in one file.** Every network request AgentSignal makes itself is in
+  `Sources/AgentSignal/Online.swift`, and a test fails if networking appears anywhere else. The two
   Codex checks are different: that file starts Codex's own `codex app-server` and `codex cloud
-  list`, and those programs go online with Codex's login. Agent Deck can't see what they send,
+  list`, and those programs go online with Codex's login. AgentSignal can't see what they send,
   just as it can't when you run them yourself.
 - **Links you click** (Open on a cloud session, for example) open claude.ai or chatgpt.com in your
-  browser. Agent Deck itself sends nothing there.
-- These aren't official, documented APIs, so they could change. If one stops answering, Agent Deck
+  browser. AgentSignal itself sends nothing there.
+- These aren't official, documented APIs, so they could change. If one stops answering, AgentSignal
   keeps the last numbers and shows when they're from.
 
 > ⚠️ **Account risk.** Since February 2026, Anthropic's terms say a Claude Free, Pro or Max login
@@ -42,22 +42,22 @@ from the first request:
 > accounts were banned by mistake in January 2026 and later restored. CodexBar, a popular menu bar
 > app, makes the same usage request every 5 minutes by default; its maintainer has had one
 > suspension report and judged it unrelated. **If you'd rather not take any risk, turn off
-> "Live Claude usage" and "Cloud sessions" in Settings.** Agent Deck then works fully offline,
+> "Live Claude usage" and "Cloud sessions" in Settings.** AgentSignal then works fully offline,
 > using the numbers Claude Code saves locally.
 
 ## Privacy and permissions
 
-- **No Agent Deck server, no account, no analytics.** Nothing about you is sent anywhere except
+- **No AgentSignal server, no account, no analytics.** Nothing about you is sent anywhere except
   the five checks above, which go only to Anthropic and to Codex's own program.
 - **Logins:**
   - **Claude:** the login token is read only by `Online.swift`, only to make the checks above.
-  - **Codex:** Agent Deck reads the email and plan name from each Codex login folder's
+  - **Codex:** AgentSignal reads the email and plan name from each Codex login folder's
     `auth.json` on your Mac, to label the account. It never uses or sends the token in it.
-  - **Antigravity:** its login is never read. Agent Deck only receives the quota and plan name
+  - **Antigravity:** its login is never read. AgentSignal only receives the quota and plan name
     that the agy CLI passes to its own status line, and drops the rest (including your email).
 
-**What's stored on your Mac.** Everything Agent Deck keeps is in
-`~/Library/Application Support/AgentDeck/` (see [the files](how-it-works.md#the-files)). `data.json`
+**What's stored on your Mac.** Everything AgentSignal keeps is in
+`~/Library/Application Support/AgentSignal/` (see [the files](how-it-works.md#the-files)). `data.json`
 is plain, unencrypted JSON, readable by your user account like the agents' own transcripts. It
 holds session titles, folders, the first 200 characters of your latest request to each session,
 account emails and plan names, and the latest usage numbers. It never holds a login token.
@@ -72,20 +72,20 @@ macOS may ask for these permissions:
 
 ## What it changes on your Mac
 
-Only when you click **Install** (or run `AgentDeck install ...`). Before the first change, each
-file is backed up once as `<file>.agentdeck-backup`.
+Only when you click **Install** (or run `AgentSignal install ...`). Before the first change, each
+file is backed up once as `<file>.agentsignal-backup`.
 
 | Agent | File | Change |
 | --- | --- | --- |
-| Claude | `~/.claude/settings.json` | Adds Agent Deck entries under `hooks`; optionally sets `statusLine` |
-| Codex | `~/.codex/hooks.json` (and each `~/.codex-*` folder you've signed in to) | Adds Agent Deck entries under `hooks`. **Trust hooks** has Codex's own app server write their `trusted_hash` to that folder's `config.toml` |
-| opencode | `~/.config/opencode/plugins/agentdeck.js` | A small new plugin file |
-| Antigravity | `~/.gemini/config/hooks.json` | Adds one `agent-deck` block |
-| Antigravity CLI | `~/.gemini/antigravity-cli/settings.json` | Sets `statusLine` to Agent Deck (your own command keeps running through it) |
+| Claude | `~/.claude/settings.json` | Adds AgentSignal entries under `hooks`; optionally sets `statusLine` |
+| Codex | `~/.codex/hooks.json` (and each `~/.codex-*` folder you've signed in to) | Adds AgentSignal entries under `hooks`. **Trust hooks** has Codex's own app server write their `trusted_hash` to that folder's `config.toml` |
+| opencode | `~/.config/opencode/plugins/agentsignal.js` | A small new plugin file |
+| Antigravity | `~/.gemini/config/hooks.json` | Adds one `agentsignal` block |
+| Antigravity CLI | `~/.gemini/antigravity-cli/settings.json` | Sets `statusLine` to AgentSignal (your own command keeps running through it) |
 | Claude app | nothing | Its session records are only read |
 
-Your own hooks and settings in those files are left alone. Agent Deck recognises its own entries
-by their exact command (the path to `AgentDeck` followed by `hook <agent>` or `statusline`). If a
+Your own hooks and settings in those files are left alone. AgentSignal recognises its own entries
+by their exact command (the path to `AgentSignal` followed by `hook <agent>` or `statusline`). If a
 settings file isn't valid JSON, Install stops and leaves it as it is instead of overwriting it.
 
 ## Antigravity safety
@@ -93,7 +93,7 @@ settings file isn't valid JSON, Install stops and leaves it as it is instead of 
 Google has suspended Antigravity accounts that were used through third-party tools that reuse
 Antigravity's login to reach Google's servers
 ([discussion](https://github.com/google-gemini/gemini-cli/discussions/20632)). To stay well
-clear of that, Agent Deck:
+clear of that, AgentSignal:
 
 - **never contacts Google** in any way;
 - **never reads** Antigravity's login or tokens, and never talks to the Antigravity app's
@@ -107,15 +107,15 @@ clear of that, Agent Deck:
 
 **How usage gets in without asking Google.** The agy CLI already fetches your quota for its own
 status line. Its [documented status line setting](https://antigravity.google/docs/cli/statusline)
-runs a command of your choice and passes it that quota. Agent Deck installs itself as that command,
+runs a command of your choice and passes it that quota. AgentSignal installs itself as that command,
 so it receives the numbers agy already has, much like Claude Code's status line. If you had your
 own status line, it keeps working. The Antigravity desktop app has no such setting, so for it you
 type the numbers in with ✎.
 
-**When you click ↻**, Agent Deck runs `agy -p /usage`, exactly the command you'd type. agy asks
-Google itself; Agent Deck never sees its login. ⚠️ A Google forum reply says wrapping `agy -p` in
+**When you click ↻**, AgentSignal runs `agy -p /usage`, exactly the command you'd type. agy asks
+Google itself; AgentSignal never sees its login. ⚠️ A Google forum reply says wrapping `agy -p` in
 third-party apps "is not supported under consumer plans", so this carries some risk. That's why it
 only runs when you click, never in the background.
 
-What Agent Deck never does, because these are the patterns linked to bans: reading agy's local
+What AgentSignal never does, because these are the patterns linked to bans: reading agy's local
 server with its CSRF token, or calling Google with Antigravity's login.

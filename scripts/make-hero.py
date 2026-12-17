@@ -1,5 +1,5 @@
 # Builds docs/images/menubar-context.png (frame 3 below) from the demo screenshots in
-# docs/images (made with `AgentDeck snapshot`, see CONTRIBUTING.md). Needs Pillow.
+# docs/images (made with `AgentSignal snapshot`, see CONTRIBUTING.md). Needs Pillow.
 #   python3 scripts/make-hero.py docs/images
 # Uses the Inter font if it's installed, otherwise Helvetica.
 import sys

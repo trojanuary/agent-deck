@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sends build/AgentDeck.app or build/AgentDeck.dmg to Apple's notary service, waits for the answer
+# Sends build/AgentSignal.app or build/AgentSignal.dmg to Apple's notary service, waits for the answer
 # and staples the ticket to it, so Gatekeeper accepts it even offline. Sign it first (DEVELOPER_ID
 # in build-app.sh and make-dmg.sh). Release runs it twice: on the app, then on the DMG made from it.
 #

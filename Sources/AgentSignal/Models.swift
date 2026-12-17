@@ -1,0 +1,300 @@
+import Foundation
+
+// Everything the app knows lives in these few types. They are saved as one JSON file
+// (see Store.swift). A field added later must be Optional, so older saved files still load.
+
+enum AgentKind: String, Codable, CaseIterable, Identifiable {
+    case claude, codex, agy, opencode
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .claude: "Claude"
+        case .codex: "Codex"
+        case .agy: "Antigravity"
+        case .opencode: "opencode"
+        }
+    }
+}
+
+enum SessionStatus: String, Codable, CaseIterable {
+    case starting, working, needsYou, finished, stopped
+    case untracked   // a Claude app project: it runs in the cloud and nothing reports its status
+
+    var label: String {
+        switch self {
+        case .starting: "Starting"
+        case .working: "Working"
+        case .needsYou: "Needs you"
+        case .finished: "Finished"
+        case .stopped: "Stopped"
+        case .untracked: "Untracked"
+        }
+    }
+}
+
+/// Where the session is running, so "Open" can bring the right thing to the front.
+enum RunsIn: String, Codable {
+    case terminal, iterm, ghostty, warp, vscode, cursor, claudeApp, codexApp, antigravityApp, cloud, other
+
+    var label: String {
+        switch self {
+        case .terminal: "Terminal"
+        case .iterm: "iTerm2"
+        case .ghostty: "Ghostty"
+        case .warp: "Warp"
+        case .vscode: "VS Code"
+        case .cursor: "Cursor"
+        case .claudeApp: "Claude app"
+        case .codexApp: "Codex app"
+        case .antigravityApp: "Antigravity app"
+        case .cloud: "Cloud"
+        case .other: "Unknown"
+        }
+    }
+
+    var bundleID: String? {
+        switch self {
+        case .terminal: "com.apple.Terminal"
+        case .iterm: "com.googlecode.iterm2"
+        case .ghostty: "com.mitchellh.ghostty"
+        case .warp: "dev.warp.Warp-Stable"
+        case .vscode: "com.microsoft.VSCode"
+        case .cursor: "com.todesktop.230313mzl4w4u92"
+        case .claudeApp: "com.anthropic.claudefordesktop"
+        case .codexApp: "com.openai.codex"
+        case .antigravityApp: "com.google.antigravity"
+        case .cloud, .other: nil
+        }
+    }
+
+    /// The agent's own desktop app, if it has one.
+    static func desktopApp(of agent: AgentKind) -> RunsIn? {
+        switch agent {
+        case .claude: .claudeApp
+        case .codex: .codexApp
+        case .agy: .antigravityApp
+        case .opencode: nil
+        }
+    }
+
+    static func from(bundleID: String?, termProgram: String?) -> RunsIn {
+        let id = (bundleID ?? "").lowercased()
+        let term = (termProgram ?? "").lowercased()
+        if id.contains("anthropic") { return .claudeApp }
+        if id.contains("openai") || id.contains("codex") { return .codexApp }
+        if id.contains("antigravity") { return .antigravityApp }
+        if id == "com.apple.terminal" || term == "apple_terminal" { return .terminal }
+        if id.contains("iterm") || term == "iterm.app" { return .iterm }
+        if id.contains("ghostty") || term == "ghostty" { return .ghostty }
+        if id.contains("warp") || term == "warpterminal" { return .warp }
+        if id.contains("todesktop") || id.contains("cursor") { return .cursor }
+        if id.contains("vscode") || term == "vscode" { return .vscode }
+        return .other
+    }
+}
+
+struct Project: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    /// Sessions whose folder is inside one of these folders belong to this project.
+    var folders: [String] = []
+    var note: String = ""
+    var created = Date()
+    /// Hidden from the lists until one of its sessions does something again.
+    var hidden: Bool?
+    /// A Claude app project (it runs on Anthropic's servers). The app keeps only its name on
+    /// this Mac, so it has no live status; sessions it starts on this Mac join it.
+    var claudeProject: Bool?
+    /// Its place in the project lists once you have dragged projects into your own order.
+    /// Projects without one (new ones) follow, A to Z.
+    var order: Int?
+}
+
+struct Session: Codable, Identifiable, Hashable {
+    /// The agent's own session id (Claude/Codex session_id, Antigravity conversationId).
+    var id: String
+    var agent: AgentKind
+    var projectID: UUID?
+    var accountID: UUID?
+    var machine: String
+    var folder: String
+    var title: String
+    /// True once you rename it, so the agent's own title no longer replaces yours.
+    var renamed: Bool?
+    /// The title is our guess (a Claude project thread's first request), so the app's own title
+    /// replaces it when one comes.
+    var guessedTitle: Bool?
+    /// The title of this session's Remote Control copy in Anthropic's session list (see bridgeID).
+    var cloudTitle: String?
+    /// The start of the latest request you sent it, shown as the card's small second line.
+    var lastAsk: String?
+    /// The Claude app's one-line note on where the session stands after its latest turn. Shown
+    /// instead of your request while it is current.
+    var lastReport: String?
+    /// On a grey cloud card: when one of its cloud sessions last ran a command on this Mac.
+    var lastCommand: Date?
+    /// false from a session's first hook event until the agent is asked something. A session that
+    /// stops while this is still false was opened and closed without any work, and is hidden.
+    /// nil for sessions from before this existed, and for ones that don't come from hooks.
+    var didWork: Bool?
+    /// Its Remote Control copy in Anthropic's session list, without the prefix (cse_X and session_X are
+    /// the same session), so that copy isn't shown as a second card.
+    var bridgeID: String?
+    var runsIn: RunsIn = .other
+    var status: SessionStatus = .starting
+    var statusSince = Date()
+    var lastActivity = Date()
+    var started = Date()
+    var pid: Int32?
+    var tty: String?
+    var transcriptPath: String?
+    /// The question or permission the agent is waiting on, shown in the popover.
+    var waitingFor: String?
+    /// Set while a permission hook is waiting for Allow/Deny from the app.
+    var pendingDecisionID: String?
+    var note: String = ""
+    /// Hidden from the lists until the agent does something again in this session.
+    var hidden: Bool?
+    /// Added by hand (for something AgentSignal can't see, like an agent on another machine).
+    /// You set its status yourself; nothing changes it automatically.
+    var manual: Bool?
+}
+
+struct UsageWindow: Codable, Hashable {
+    var name: String          // "5-hour" or "Weekly"
+    var usedPercent: Double
+    var resetsAt: Date?
+
+    /// How long the window lasts, from its name ("5-hour", "Weekly", "Weekly Fable"). Nil for others.
+    var length: TimeInterval? {
+        name.hasPrefix("5-hour") ? 5 * 3600 : name.hasPrefix("Weekly") ? 7 * 86400 : nil
+    }
+
+    /// The pace mark: how far through the window we are (0 to 1), which is where usage would be if
+    /// you spread the limit evenly. Nil when the window has no known length or reset time.
+    func evenPace(now: Date = Date()) -> Double? {
+        guard let length, let resetsAt else { return nil }
+        let left = resetsAt.timeIntervalSince(now)
+        guard left > 0, left <= length else { return nil }
+        return 1 - left / length
+    }
+
+    /// When the limit runs out if you keep the pace you've had so far in this window, but only if
+    /// that's before it resets. Quiet in the first tenth of a window, when one prompt looks like a lot.
+    func runsOut(now: Date = Date()) -> Date? {
+        guard let pace = evenPace(now: now), let length, let resetsAt,
+              pace >= 0.1, usedPercent >= 10, usedPercent < 100 else { return nil }
+        let percentPerSecond = usedPercent / (pace * length)
+        let out = now.addingTimeInterval((100 - usedPercent) / percentPerSecond)
+        return out < resetsAt ? out : nil
+    }
+}
+
+struct Account: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var agent: AgentKind
+    var label: String = "Personal"   // Personal, Business, or anything you like
+    var email: String = ""
+    /// The agent's config folder that identifies this login (~/.claude, ~/.codex, ~/.codex-work …).
+    var configDir: String
+    var usage: [UsageWindow] = []
+    var usageUpdated: Date?
+    /// When the agent last reported these limits (Codex only reports them when you send a message).
+    var usageAsOf: Date?
+    /// Plan name as the agent's own logs report it, e.g. "Business Pro Lite".
+    var plan: String?
+    /// Codex only: one login can switch between workspaces (Personal, Business) inside the app,
+    /// each with its own limits, so each gets its own account. Codex's logs name the workspace's
+    /// plan with every reading ("plan:self_serve_business_prolite", "plan:pro"), and that's the key.
+    var workspace: String?
+
+    var isBusiness: Bool { label.lowercased().contains("business") || label.lowercased().contains("work") }
+    var title: String { "\(agent.displayName) · \(label)" }
+}
+
+struct AppData: Codable {
+    var projects: [Project] = []
+    var sessions: [Session] = []
+    var accounts: [Account] = []
+}
+
+/// One line written by the hook helper (see HookCLI.swift) into events.jsonl.
+struct HookEvent: Codable {
+    var agent: AgentKind
+    var event: String
+    var time: Date
+    var payload: [String: JSONValue]
+    var agentPid: Int32?
+    var tty: String?
+    var bundleID: String?
+    var termProgram: String?
+    var configDir: String
+    var decisionID: String?
+}
+
+/// Minimal JSON value so hook payloads can be stored without knowing every field.
+enum JSONValue: Codable, Hashable {
+    case string(String), number(Double), bool(Bool), array([JSONValue]), object([String: JSONValue]), null
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() { self = .null }
+        else if let v = try? c.decode(Bool.self) { self = .bool(v) }
+        else if let v = try? c.decode(Double.self) { self = .number(v) }
+        else if let v = try? c.decode(String.self) { self = .string(v) }
+        else if let v = try? c.decode([JSONValue].self) { self = .array(v) }
+        else { self = .object(try c.decode([String: JSONValue].self)) }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .string(let v): try c.encode(v)
+        case .number(let v): try c.encode(v)
+        case .bool(let v): try c.encode(v)
+        case .array(let v): try c.encode(v)
+        case .object(let v): try c.encode(v)
+        case .null: try c.encodeNil()
+        }
+    }
+
+    var string: String? { if case .string(let v) = self { return v }; return nil }
+    var number: Double? { if case .number(let v) = self { return v }; return nil }
+    var array: [JSONValue]? { if case .array(let v) = self { return v }; return nil }
+    subscript(key: String) -> JSONValue? { if case .object(let o) = self { return o[key] }; return nil }
+
+    /// Short human text for tool inputs ("npm install swiftlint").
+    var summary: String {
+        switch self {
+        case .string(let v): return v
+        case .number(let v): return String(v)
+        case .bool(let v): return String(v)
+        case .null: return ""
+        case .array(let a): return a.map(\.summary).joined(separator: " ")
+        case .object(let o):
+            for key in ["command", "file_path", "path", "url", "pattern", "description"] {
+                if let v = o[key]?.string { return v }
+            }
+            return o.keys.sorted().joined(separator: ", ")
+        }
+    }
+}
+
+/// What the main window's columns sort by.
+extension Session {
+    /// Needs you first, then working, finished, stopped, untracked.
+    var statusRank: Int {
+        switch status {
+        case .needsYou: 0
+        case .working, .starting: 1
+        case .finished: 2
+        case .stopped: 3
+        case .untracked: 4
+        }
+    }
+    var sortTitle: String { title.lowercased() }
+    var agentLabel: String { agent == .claude && runsIn == .claudeApp ? "Claude app" : agent.displayName + (agent == .claude ? " Code" : "") }
+    /// Sessions of one account end up next to each other.
+    var accountKey: String { accountID?.uuidString ?? "" }
+}

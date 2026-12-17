@@ -1,4 +1,4 @@
-# Publishes a GitHub Release with AgentDeck.dmg (same file name every time, for the README's direct link).
+# Publishes a GitHub Release with AgentSignal.dmg (same file name every time, for the README's direct link).
 # Start it by pushing a tag (git tag v0.2.0 && git push origin v0.2.0),
 # or from the Actions tab with "Run workflow" and a version number.
 #
@@ -27,7 +27,7 @@ jobs:
   release:
     runs-on: macos-26
     env:
-      AGENTDECK_OFFLINE: "1"
+      AGENTSIGNAL_OFFLINE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,7 +84,7 @@ jobs:
           echo "NOTARY_KEY_PATH=$RUNNER_TEMP/notary-key.p8" >> "$GITHUB_ENV"
 
       # The DMG keeps the same name in every release, so the README can link straight to
-      # releases/latest/download/AgentDeck.dmg. The release title carries the version.
+      # releases/latest/download/AgentSignal.dmg. The release title carries the version.
       # The app is notarized on its own first, so a copy dragged out of the DMG carries its own
       # ticket; then the DMG made from it.
       - name: Build, sign and notarize the app and DMG
@@ -95,11 +95,11 @@ jobs:
         run: |
           pip install dmgbuild==2.0.0
           scripts/build-app.sh
-          scripts/notarize.sh build/AgentDeck.app
+          scripts/notarize.sh build/AgentSignal.app
           scripts/make-dmg.sh
-          scripts/notarize.sh build/AgentDeck.dmg
-          (cd build && shasum -a 256 AgentDeck.dmg > AgentDeck.dmg.sha256)
-          echo "SHA256=$(cut -d' ' -f1 build/AgentDeck.dmg.sha256)" >> "$GITHUB_ENV"
+          scripts/notarize.sh build/AgentSignal.dmg
+          (cd build && shasum -a 256 AgentSignal.dmg > AgentSignal.dmg.sha256)
+          echo "SHA256=$(cut -d' ' -f1 build/AgentSignal.dmg.sha256)" >> "$GITHUB_ENV"
 
       - name: Install from the DMG, as the README says
         run: scripts/check-dmg.sh
@@ -114,19 +114,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NOTES="Download **AgentDeck.dmg** (Apple silicon, macOS 14 or newer), open it and drag AgentDeck to Applications.
-          The app is signed with a Developer ID and notarized by Apple, so it opens without a warning. [Install steps](https://github.com/trojanuary/agent-deck#install)
+          NOTES="Download **AgentSignal.dmg** (Apple silicon, macOS 14 or newer), open it and drag AgentSignal to Applications.
+          The app is signed with a Developer ID and notarized by Apple, so it opens without a warning. [Install steps](https://github.com/trojanuary/agentsignal#install)
 
-          SHA-256 of AgentDeck.dmg: \`$SHA256\`"
+          SHA-256 of AgentSignal.dmg: \`$SHA256\`"
           prerelease=""
           if [[ "$VERSION" == *-* ]]; then prerelease="--prerelease"; fi
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             # Re-running: replace the DMG on the existing release.
-            gh release upload "v$VERSION" build/AgentDeck.dmg build/AgentDeck.dmg.sha256 --clobber
+            gh release upload "v$VERSION" build/AgentSignal.dmg build/AgentSignal.dmg.sha256 --clobber
           else
-            gh release create "v$VERSION" build/AgentDeck.dmg build/AgentDeck.dmg.sha256 \
+            gh release create "v$VERSION" build/AgentSignal.dmg build/AgentSignal.dmg.sha256 \
               --target "$GITHUB_SHA" \
-              --title "Agent Deck $VERSION" \
+              --title "AgentSignal $VERSION" \
               --notes "$NOTES" \
               --generate-notes $prerelease
           fi
