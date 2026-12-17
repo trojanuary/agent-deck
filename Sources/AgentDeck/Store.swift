@@ -6,7 +6,18 @@ import UserNotifications
 /// and saves everything to ~/Library/Application Support/AgentDeck/data.json.
 @MainActor @Observable
 final class Store {
-    var data = AppData()
+    /// Everything that is saved. Views redraw whenever `data` is written, even with the same value,
+    /// and each redraw of a window (open or not) leaves memory behind in AppKit that is never freed.
+    /// The timer rewrites it every few seconds without changing anything, which grew the app to
+    /// over 1 GB in a few days, so only a real change tells the views.
+    @ObservationIgnored private var saved = AppData()
+    var data: AppData {
+        get { access(keyPath: \.data); return saved }
+        set {
+            guard newValue != saved else { return }
+            withMutation(keyPath: \.data) { saved = newValue }
+        }
+    }
     let machineName = Store.cleanMachineName(Host.current().localizedName ?? "This Mac")
 
     /// "MacBook Pro (38)" becomes "MacBook Pro".
@@ -747,7 +758,8 @@ final class Store {
         for home in codexHomes {
             Online.fetchCodexCloudTasks(home: home, now: now) { [weak self] tasks, signInNeeded in
                 guard let self else { return }
-                if signInNeeded { self.signInNeeded.insert(home) } else if tasks != nil { self.signInNeeded.remove(home) }
+                if signInNeeded, !self.signInNeeded.contains(home) { self.signInNeeded.insert(home) }
+                else if !signInNeeded, tasks != nil, self.signInNeeded.contains(home) { self.signInNeeded.remove(home) }
                 if let tasks { self.syncCloud(tasks, agent: .codex, home: home) }
             }
         }
@@ -1250,8 +1262,9 @@ final class Store {
         guard Store.setupDone, UserDefaults.standard.object(forKey: "liveClaudeUsageOptIn") as? Bool ?? true,
               let account = data.accounts.first(where: { $0.agent == .claude && $0.configDir == Paths.home + "/.claude" }) else { return }
         Online.fetchClaudeUsage(now: now, expired: { [weak self] in self?.claudeSignInExpired = true }) { [weak self] windows in
-            self?.claudeSignInExpired = false
-            self?.setUsage(windows, for: account.id, evenIfEmpty: true)
+            guard let self else { return }
+            if self.claudeSignInExpired { self.claudeSignInExpired = false }   // a write redraws the views, even with the same value
+            self.setUsage(windows, for: account.id, evenIfEmpty: true)
         }
     }
 
