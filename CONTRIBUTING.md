@@ -15,7 +15,7 @@ There are no other dependencies to install.
 ## Build and run
 
 ```bash
-git clone https://github.com/trojanuary/agentsignal.git
+git clone https://github.com/trojanuary/agent-signal.git
 cd agentsignal
 swift build                       # debug build
 ./scripts/build-app.sh            # release AgentSignal.app in build/
