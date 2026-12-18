@@ -92,10 +92,7 @@ struct PopoverView: View {
                 .help("New session, project or account")
             headerButton("arrow.up.left.and.arrow.down.right", help: "Open the full dashboard (⌘O)") { open(tab: nil) }
                 .keyboardShortcut("o")
-            headerButton("gearshape", help: "Settings") {
-                NSApp.activate(ignoringOtherApps: true)
-                openSettings()
-            }
+            headerButton("gearshape", help: "Settings") { showSettings() }
             headerButton("power", help: "Quit") { NSApp.terminate(nil) }
         }
         .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
@@ -107,6 +104,13 @@ struct PopoverView: View {
                 .glass(Theme.cardRaised, cornerRadius: 12, interactive: true)
         }
         .buttonStyle(.plain).help(help)
+    }
+
+    /// The popover sits above other windows, so it closes first: otherwise it covered Settings.
+    private func showSettings() {
+        popoverWindow?.close()
+        NSApp.activate(ignoringOtherApps: true)
+        openSettings()
     }
 
     private func open(tab: String?) {
@@ -313,8 +317,7 @@ struct PopoverView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { scrollTarget = "usage-\(id)" }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if highlighted == id { highlighted = nil } }
         case .settings:
-            NSApp.activate(ignoringOtherApps: true)
-            openSettings()
+            showSettings()
         case .trustCodexHooks:
             HookInstaller.trustCodexHooks { _ in }
         case .notificationSettings:

@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var answerFromMenuBar = FileManager.default.fileExists(atPath: Paths.answerPermissions.path)
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var message = ""
+    @State private var trustError = ""   // shown under Trust hooks, not at the bottom with `message`
     @State private var refresh = 0   // bumps the view after installing hooks
 
     var body: some View {
@@ -141,18 +142,21 @@ struct SettingsView: View {
 
     private func hookRow(_ agent: AgentKind, detail: String) -> some View {
         let installed = HookInstaller.isInstalled(agent)
+        let untrusted = agent == .codex && installed && !HookInstaller.codexHomesAwaitingApproval.isEmpty
         return HStack(alignment: .top, spacing: 10) {
             AgentIcon(agent: agent, size: 22)
             VStack(alignment: .leading, spacing: 2) {
-                Text(agent.displayName + (installed ? "  ✓ connected" : ""))
+                // Codex hooks that aren't trusted yet don't run, so it isn't connected (the setup window says the same).
+                Text(agent.displayName + (untrusted ? "  · waiting for your approval in Codex" : installed ? "  ✓ connected" : ""))
                 Text(detail).font(.caption).foregroundStyle(.secondary)
-                if agent == .codex, installed, !HookInstaller.codexHomesAwaitingApproval.isEmpty {
+                if untrusted {
                     Text("Installed, not trusted yet in \(HookInstaller.codexHomesAwaitingApproval.map(tildePath).joined(separator: ", ")). Click Trust hooks (or in Codex: Settings → Hooks → Trust all, or /hooks), then start a new chat.")
                         .font(.caption).foregroundStyle(Theme.amber)
                     Button("Trust hooks") {
-                        HookInstaller.trustCodexHooks { error in message = error ?? ""; refresh += 1 }
+                        HookInstaller.trustCodexHooks { error in trustError = error ?? ""; refresh += 1 }
                     }
                     .padding(.top, 2)
+                    if !trustError.isEmpty { Text(trustError).font(.caption).foregroundStyle(Theme.red) }
                 }
             }
             Spacer()

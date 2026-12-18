@@ -13,6 +13,7 @@ struct SetupView: View {
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var agyStepsOpen = false
     @State private var message = ""
+    @State private var trustError = ""   // shown under Trust hooks: the window is long, and `message` is at its bottom
     /// Bumped after each button, and by a timer when an agent's state changed, so the agent rows
     /// notice hooks installed or approved meanwhile (Codex's Trust all, for example).
     /// Each bump rebuilds the whole window, which costs memory AppKit never gives back, so the
@@ -58,6 +59,7 @@ struct SetupView: View {
         }
         .frame(width: 820, height: 760)
         .glassWash()
+        .removingWindowTitle()
         .onAppear { visible = true }
         .onDisappear { visible = false }
         .onReceive(tick) { _ in
@@ -148,10 +150,11 @@ struct SetupView: View {
                 HStack(alignment: .center, spacing: 12) {
                     note("Codex runs hooks only after you trust them. Click Trust hooks (or in Codex: Settings → Hooks → Trust all, or /hooks in the CLI), then start a new chat.", color: Theme.amber)
                     Button("Trust hooks") {
-                        HookInstaller.trustCodexHooks { error in message = error ?? ""; refresh += 1 }
+                        HookInstaller.trustCodexHooks { error in trustError = error ?? ""; refresh += 1 }
                     }
                 }
                 .padding(.leading, 40)
+                if !trustError.isEmpty { note(trustError, color: Theme.red).padding(.leading, 40) }
             }
             if agent == .agy, state != .notFound { agySignIn }
         }
@@ -265,11 +268,15 @@ struct SetupView: View {
                     .font(.callout).foregroundStyle(store.notificationsBlocked ? Theme.amber : Theme.secondaryText)
             }
             Spacer()
-            Button(store.notificationsBlocked ? "macOS Settings…" : "Allow") {
-                if store.notificationsBlocked {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=app.agentsignal.AgentSignal")!)
-                } else {
-                    store.askForNotifications()
+            if store.notificationsAllowed {
+                Label("Allowed", systemImage: "checkmark").foregroundStyle(Theme.green).fontWeight(.medium)
+            } else {
+                Button(store.notificationsBlocked ? "macOS Settings…" : "Allow") {
+                    if store.notificationsBlocked {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=app.agentsignal.AgentSignal")!)
+                    } else {
+                        store.askForNotifications()
+                    }
                 }
             }
         }
@@ -404,5 +411,19 @@ struct UsageAccessPrompt: View {
         }
         .padding(20)
         .frame(width: 400)
+    }
+}
+
+private extension View {
+    /// The setup window's title said "Welcome to AgentSignal" over its own heading, and the
+    /// heading scrolled under it. The window has no title text, and a clear edge at the top.
+    @ViewBuilder func removingWindowTitle() -> some View {
+        if #available(macOS 26, *) {
+            toolbar(removing: .title).scrollEdgeEffectStyle(.hard, for: .top)
+        } else if #available(macOS 15, *) {
+            toolbar(removing: .title)
+        } else {
+            self
+        }
     }
 }
