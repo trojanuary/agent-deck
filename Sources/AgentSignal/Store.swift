@@ -319,7 +319,8 @@ final class Store {
 
     func setStatus(_ session: Session, _ status: SessionStatus) {
         guard let i = data.sessions.firstIndex(where: { $0.id == session.id }) else { return }
-        data.sessions[i].yourStatus = .init(was: data.sessions[i].status, at: Date())
+        // A second change (✓ then ■) keeps the status the app or cloud last reported, not your first change.
+        data.sessions[i].yourStatus = .init(was: data.sessions[i].yourStatus?.was ?? data.sessions[i].status, at: Date())
         setStatus(&data.sessions[i], status, notify: false)   // you did it yourself, so no pop-up
         data.sessions[i].lastActivity = Date()
         save()
