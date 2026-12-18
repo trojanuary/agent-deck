@@ -14,7 +14,7 @@ right there.
 - **Four agents in one place:** Claude Code, Codex, opencode and Antigravity, plus Claude Code and
   Codex cloud sessions.
 
-Free, open source and local: no account, no server, no analytics.
+Free and open source. You don't need to create an account, and we don't run any servers, so your data stays between you and your agents.
 
 [![CI](https://github.com/trojanuary/agent-signal/actions/workflows/ci.yml/badge.svg)](https://github.com/trojanuary/agent-signal/actions/workflows/ci.yml)
 [![Download](https://img.shields.io/github/v/release/trojanuary/agent-signal?label=download)](https://github.com/trojanuary/agent-signal/releases/latest/download/AgentSignal.dmg)
