@@ -319,6 +319,7 @@ final class Store {
 
     func setStatus(_ session: Session, _ status: SessionStatus) {
         guard let i = data.sessions.firstIndex(where: { $0.id == session.id }) else { return }
+        data.sessions[i].yourStatus = .init(was: data.sessions[i].status, at: Date())
         setStatus(&data.sessions[i], status, notify: false)   // you did it yourself, so no pop-up
         data.sessions[i].lastActivity = Date()
         save()
@@ -697,7 +698,7 @@ final class Store {
                 s.runsIn = .claudeApp
                 // Sessions running on this Mac also send hook events, which are more exact; keep theirs.
                 if s.pid == nil, f.lastActivity > s.lastActivity || s.status != f.status {
-                    if s.status != f.status { setStatus(&s, f.status) }
+                    follow(&s, status: f.status, lastActivity: f.lastActivity)
                     if f.lastActivity > s.lastActivity { s.lastActivity = f.lastActivity; s.hidden = nil }
                 }
                 if s != before { data.sessions[i] = s; changed = true }
@@ -804,8 +805,8 @@ final class Store {
             if data.sessions[i].status == .untracked { data.sessions[i].lastReport = nil; data.sessions[i].lastCommand = nil }
             if !c.title.isEmpty, data.sessions[i].renamed != true { data.sessions[i].title = c.title }
             if !c.report.isEmpty { data.sessions[i].lastReport = c.report }
+            follow(&data.sessions[i], status: c.status, lastActivity: c.lastActivity)
             if c.lastActivity > data.sessions[i].lastActivity { data.sessions[i].lastActivity = c.lastActivity; data.sessions[i].hidden = nil }
-            if data.sessions[i].status != c.status { setStatus(&data.sessions[i], c.status) }
         } else {
             guard c.status != .stopped else { return }
             var s = Session(id: c.id, agent: .claude, accountID: data.accounts.first { $0.agent == .claude }?.id,
@@ -832,8 +833,8 @@ final class Store {
         for c in recent where !bridges.contains(ClaudeApp.bridgeTail(c.id)) {   // Remote Control copy of a session already shown
             if let i = data.sessions.firstIndex(where: { $0.id == c.id }) {
                 if !c.title.isEmpty, data.sessions[i].renamed != true { data.sessions[i].title = c.title }
+                follow(&data.sessions[i], status: c.status, lastActivity: c.lastActivity)
                 if c.lastActivity > data.sessions[i].lastActivity { data.sessions[i].lastActivity = c.lastActivity; data.sessions[i].hidden = nil }
-                if data.sessions[i].status != c.status { setStatus(&data.sessions[i], c.status) }
                 if c.remoteControl { data.sessions[i].machine = "Another computer" }
                 if data.sessions[i].folder.isEmpty { data.sessions[i].folder = c.repo }
                 // Earlier versions missed the repo and put these under Unsorted.
@@ -1018,6 +1019,18 @@ final class Store {
     }
 
     /// Every status change goes through here, so this is the one place that pops up a notification.
+    /// Takes the status the Claude app or the cloud reports for a session. If you set its status
+    /// yourself, theirs still says what it said before you clicked: that is ignored until the session
+    /// does something new there (a different status, or newer activity). Without this a card you
+    /// marked finished or stopped came back as Needs you on the next check, a few seconds later.
+    private func follow(_ s: inout Session, status: SessionStatus, lastActivity: Date) {
+        if let yours = s.yourStatus {
+            guard status != yours.was || lastActivity > yours.at else { return }
+            s.yourStatus = nil
+        }
+        if s.status != status { setStatus(&s, status) }
+    }
+
     private func setStatus(_ session: inout Session, _ status: SessionStatus, notify: Bool = true) {
         let old = session.status
         session.status = status
