@@ -16,8 +16,8 @@ right there.
 
 Free, open source and local: no account, no server, no analytics.
 
-[![CI](https://github.com/trojanuary/agentsignal/actions/workflows/ci.yml/badge.svg)](https://github.com/trojanuary/agentsignal/actions/workflows/ci.yml)
-[![Download](https://img.shields.io/github/v/release/trojanuary/agentsignal?label=download)](https://github.com/trojanuary/agentsignal/releases/latest/download/AgentSignal.dmg)
+[![CI](https://github.com/trojanuary/agent-signal/actions/workflows/ci.yml/badge.svg)](https://github.com/trojanuary/agent-signal/actions/workflows/ci.yml)
+[![Download](https://img.shields.io/github/v/release/trojanuary/agent-signal?label=download)](https://github.com/trojanuary/agent-signal/releases/latest/download/AgentSignal.dmg)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
@@ -148,7 +148,7 @@ Details, including the account risk of the live Claude checks: [Privacy and safe
 
 ## Install
 
-**⬇ [Download AgentSignal](https://github.com/trojanuary/agentsignal/releases/latest/download/AgentSignal.dmg)**
+**⬇ [Download AgentSignal](https://github.com/trojanuary/agent-signal/releases/latest/download/AgentSignal.dmg)**
 for an Apple silicon Mac (M1 or later) with **macOS 14 (Sonoma) or newer**. No GitHub account is needed.
 
 1. Open the downloaded **AgentSignal.dmg** and drag **AgentSignal** onto **Applications**.
@@ -172,7 +172,7 @@ To build it yourself (on Intel Macs too) you need Xcode or the Command Line Tool
 (`xcode-select --install`). A copy built on your Mac runs without signing or an Apple account.
 
 ```bash
-git clone https://github.com/trojanuary/agentsignal.git
+git clone https://github.com/trojanuary/agent-signal.git
 cd agentsignal
 ./scripts/build-app.sh --install
 ```

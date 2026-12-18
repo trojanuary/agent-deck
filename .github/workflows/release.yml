@@ -115,7 +115,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           NOTES="Download **AgentSignal.dmg** (Apple silicon, macOS 14 or newer), open it and drag AgentSignal to Applications.
-          The app is signed with a Developer ID and notarized by Apple, so it opens without a warning. [Install steps](https://github.com/trojanuary/agentsignal#install)
+          The app is signed with a Developer ID and notarized by Apple, so it opens without a warning. [Install steps](https://github.com/trojanuary/agent-signal#install)
 
           SHA-256 of AgentSignal.dmg: \`$SHA256\`"
           prerelease=""
