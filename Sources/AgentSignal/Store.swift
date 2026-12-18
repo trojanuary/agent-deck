@@ -1438,6 +1438,8 @@ final class Store {
 
     /// macOS turned AgentSignal's pop-ups off (you said no, or it never asked). Shown in Attention.
     var notificationsBlocked = false
+    /// So the setup window's Allow button can say it worked.
+    var notificationsAllowed = false
 
     /// Asks macOS for pop-ups (it shows its question the first time), and notes if they're blocked.
     /// Runs at launch and every hour, so turning them on in macOS Settings clears the Attention item.
@@ -1447,7 +1449,13 @@ final class Store {
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in
             center.getNotificationSettings { settings in
                 let blocked = settings.authorizationStatus == .denied
-                DispatchQueue.main.async { [weak self] in self?.notificationsBlocked = blocked }
+                let allowed = [.authorized, .provisional].contains(settings.authorizationStatus)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    // Written only on a change: every write redraws the views (see Store.data).
+                    if self.notificationsBlocked != blocked { self.notificationsBlocked = blocked }
+                    if self.notificationsAllowed != allowed { self.notificationsAllowed = allowed }
+                }
             }
         }
     }
