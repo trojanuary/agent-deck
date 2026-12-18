@@ -93,6 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 UNNotificationAction(identifier: Store.hideAction, title: "Hide them", options: []),
             ], intentIdentifiers: [])])
         }
+        // After the windows below are up, so the question about the old app comes on top.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { FromAgentDeck.retireOldApp() }
         let launchedAtLogin = NSAppleEventManager.shared().currentAppleEvent?
             .paramDescriptor(forKeyword: keyAELaunchedAsLogInItem) != nil
         if !launchedAtLogin {
