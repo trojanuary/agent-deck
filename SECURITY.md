@@ -1,6 +1,6 @@
 # Security
 
-Agent Deck runs next to your agents' logins, so security reports are welcome and taken seriously.
+AgentSignal runs next to your agents' logins, so security reports are welcome and taken seriously.
 
 ## Reporting a problem
 
@@ -19,14 +19,14 @@ Anything that breaks one of the promises in [Privacy and safety](docs/privacy.md
 
 - a network request outside the checks listed there, or one that changes something on a server;
 - a login token being saved, logged, refreshed or sent anywhere other than its own service;
-- a hook that can block or break an agent, or run something other than Agent Deck;
+- a hook that can block or break an agent, or run something other than AgentSignal;
 - the Allow or Deny buttons answering a prompt they weren't clicked for;
-- Agent Deck changing a file it doesn't list in "What it changes on your Mac".
+- AgentSignal changing a file it doesn't list in "What it changes on your Mac".
 
 ## Checking a download
 
 Each release lists the DMG's SHA-256 checksum, and a `.sha256` file is attached next to it. Check
-yours with `shasum -a 256 AgentDeck.dmg`. The app isn't signed with an Apple developer
+yours with `shasum -a 256 AgentSignal.dmg`. The app isn't signed with an Apple developer
 certificate yet; building it yourself (see the README) is the way to run only code you've read.
 
 ## Supported versions

@@ -9,7 +9,7 @@ swift test 2>&1 | tee build/test-output.txt
 status=${PIPESTATUS[0]}
 
 {
-    echo "# Agent Deck test report"
+    echo "# AgentSignal test report"
     echo
     echo "Run: $(date '+%Y-%m-%d %H:%M %Z') on $(sw_vers -productName) $(sw_vers -productVersion), $(swift --version 2>&1 | head -1)"
     echo
@@ -19,9 +19,9 @@ status=${PIPESTATUS[0]}
     echo
     echo "| Result | Group | Test | Time |"
     echo "| --- | --- | --- | --- |"
-    # Lines look like: Test Case '-[AgentDeckTests.StatusTests test_S01_claudeEvents…]' passed (0.001 seconds).
+    # Lines look like: Test Case '-[AgentSignalTests.StatusTests test_S01_claudeEvents…]' passed (0.001 seconds).
     grep -E "Test Case '-\[.*\]' (passed|failed)" build/test-output.txt \
-      | sed -E "s/.*'-\[AgentDeckTests\.([A-Za-z]+) (test_[A-Za-z0-9_]+)\]' (passed|failed) \(([0-9.]+) seconds\).*/\3|\1|\2|\4s/" \
+      | sed -E "s/.*'-\[AgentSignalTests\.([A-Za-z]+) (test_[A-Za-z0-9_]+)\]' (passed|failed) \(([0-9.]+) seconds\).*/\3|\1|\2|\4s/" \
       | awk -F'|' '{ mark = ($1 == "passed") ? "✅ pass" : "❌ FAIL"; print "| " mark " | " $2 " | " $3 " | " $4 " |" }'
     if [ "$failed" != "0" ]; then
         echo

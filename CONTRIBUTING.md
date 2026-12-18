@@ -1,4 +1,4 @@
-# Contributing to Agent Deck
+# Contributing to AgentSignal
 
 Thanks for your interest. Bug reports, ideas and pull requests are all welcome.
 
@@ -15,10 +15,10 @@ There are no other dependencies to install.
 ## Build and run
 
 ```bash
-git clone https://github.com/trojanuary/agent-deck.git
-cd agent-deck
+git clone https://github.com/trojanuary/agent-signal.git
+cd agentsignal
 swift build                       # debug build
-./scripts/build-app.sh            # release AgentDeck.app in build/
+./scripts/build-app.sh            # release AgentSignal.app in build/
 ./scripts/build-app.sh --install  # also copies it to /Applications and opens it
 ```
 
@@ -29,13 +29,13 @@ The binary has a few modes besides the app:
 
 | Command | What it does |
 | --- | --- |
-| `AgentDeck` | The menu bar app |
-| `AgentDeck hook <agent>` | The tiny helper the agents' hooks run |
-| `AgentDeck statusline` | Claude Code status line helper |
-| `AgentDeck install` / `uninstall <agents>` | Same as the Install and Remove buttons |
-| `AgentDeck demo` | Writes made-up data, for screenshots. Refuses unless `AGENTDECK_SUPPORT` is set, so it never replaces your real data |
-| `AgentDeck check` | Live checks with your real logins |
-| `AgentDeck snapshot popover\|main\|detail <file.png>` | Draws a view to an image |
+| `AgentSignal` | The menu bar app |
+| `AgentSignal hook <agent>` | The tiny helper the agents' hooks run |
+| `AgentSignal statusline` | Claude Code status line helper |
+| `AgentSignal install` / `uninstall <agents>` | Same as the Install and Remove buttons |
+| `AgentSignal demo` | Writes made-up data, for screenshots. Refuses unless `AGENTSIGNAL_SUPPORT` is set, so it never replaces your real data |
+| `AgentSignal check` | Live checks with your real logins |
+| `AgentSignal snapshot popover\|main\|detail <file.png>` | Draws a view to an image |
 
 ## Tests
 
@@ -50,20 +50,20 @@ program. They never go online and never touch your real agent settings, so they 
 anywhere. [TESTS.md](TESTS.md) lists what each one checks.
 
 Run the live checks after updating Claude Code, the Claude app or Codex. They read the files those
-apps write and fail, naming the field or table, if a format Agent Deck relies on has changed.
+apps write and fail, naming the field or table, if a format AgentSignal relies on has changed.
 
 ## Screenshots
 
 Screenshots in `docs/images/` use made-up demo data, never a real account:
 
 ```bash
-export AGENTDECK_SUPPORT=/tmp/agentdeck-demo AGENTDECK_HOME=/Users/you AGENTDECK_OFFLINE=1
-.build/release/AgentDeck demo && .build/release/AgentDeck
+export AGENTSIGNAL_SUPPORT=/tmp/agentsignal-demo AGENTSIGNAL_HOME=/Users/you AGENTSIGNAL_OFFLINE=1
+.build/release/AgentSignal demo && .build/release/AgentSignal
 ```
 
-`AGENTDECK_OFFLINE=1` turns off every online check. Add `AGENTDECK_DEMO_UNREAD=1` for blue unread
-dots, or `AGENTDECK_DEMO_BLOCKED=1` for the "pop-ups blocked" item. Run the demo from
-`.build/release/AgentDeck`, not from an app bundle, so macOS never sees a second Agent Deck.
+`AGENTSIGNAL_OFFLINE=1` turns off every online check. Add `AGENTSIGNAL_DEMO_UNREAD=1` for blue unread
+dots, or `AGENTSIGNAL_DEMO_BLOCKED=1` for the "pop-ups blocked" item. Run the demo from
+`.build/release/AgentSignal`, not from an app bundle, so macOS never sees a second AgentSignal.
 
 `hero.gif` is a screen recording of the demo (`screencapture -v` of the whole screen, with
 desktop icons, widgets, the Dock and other apps hidden), turned into a 24 fps GIF 960 pixels wide
@@ -85,9 +85,9 @@ with `-popoverMode agents`, `projects` or `usage` after the binary's name.
 
 ### Project rules
 
-These keep Agent Deck safe to run next to your logins. `SafetyTests` enforces most of them.
+These keep AgentSignal safe to run next to your logins. `SafetyTests` enforces most of them.
 
-- All network access stays in `Sources/AgentDeck/Online.swift`, and every request is read-only.
+- All network access stays in `Sources/AgentSignal/Online.swift`, and every request is read-only.
 - Never store, log or refresh a login token. Read it at the moment of a request only.
 - Never read Antigravity's login or talk to its local server.
 - Hooks should exit promptly with success. Only opt-in permission prompts may wait for an answer, with a timeout.
@@ -112,7 +112,7 @@ To build the DMG locally you need no Apple account: `pip3 install dmgbuild==2.0.
 from it the way the README says and checks the result, including that Gatekeeper blocks an
 unsigned copy. To sign and notarize locally, set `DEVELOPER_ID` (your "Developer ID Application"
 certificate) and the `NOTARY_*` variables described in `scripts/notarize.sh`, then run
-`build-app.sh`, `notarize.sh build/AgentDeck.app`, `make-dmg.sh`, `notarize.sh build/AgentDeck.dmg`
+`build-app.sh`, `notarize.sh build/AgentSignal.app`, `make-dmg.sh`, `notarize.sh build/AgentSignal.dmg`
 and `check-dmg.sh`. The DMG window's background comes from `scripts/dmg/make-background.py`;
 rerun it after changing its text.
 

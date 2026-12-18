@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "AgentDeck",
+    name: "AgentSignal",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "AgentDeck", path: "Sources/AgentDeck"),
+        .executableTarget(name: "AgentSignal", path: "Sources/AgentSignal"),
         // Run with `swift test`. No test touches your real agent settings or data:
         // each one works in a temporary folder (see TestSupport.swift).
-        .testTarget(name: "AgentDeckTests", dependencies: ["AgentDeck"], path: "Tests/AgentDeckTests"),
+        .testTarget(name: "AgentSignalTests", dependencies: ["AgentSignal"], path: "Tests/AgentSignalTests"),
     ]
 )
