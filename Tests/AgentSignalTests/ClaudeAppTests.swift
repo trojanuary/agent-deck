@@ -432,4 +432,45 @@ final class ClaudeAppTests: AgentSignalTestCase {
         XCTAssertEqual(card("term")?.title, "rsync.net sandbox modeled on LucidLink")
         XCTAssertEqual(store.data.sessions.filter { $0.runsIn == .cloud }.count, 0, "the copy still gets no card of its own")
     }
+
+    func test_A14_statusYouSetStaysUntilTheSessionChanges() {
+        // A project thread the app says is waiting for you, as in the popover's "Needs you" section.
+        func record(ago: Double, extra: String = #","interruptedAwaitingPerson":true"#) {
+            TestEnv.write(#"{"sessionId":"local_t9","cliSessionId":"t9","cwd":"/Users/me/agent-deck-test","title":"Memory fix PR","lastActivityAt":\#(ms(ago))\#(extra),"remoteControlSpawn":{"ccrSessionId":"cse_t9","folder":"/Users/me/agent-deck-test","projectThreadChild":true,"rcChild":true}}"#,
+                          to: ClaudeApp.codeFolder + "/acct/org/local_t9.json")
+        }
+        let store = Store(live: false)
+        func status() -> SessionStatus? { store.data.sessions.first { $0.id == "t9" }?.status }
+        record(ago: 60)
+        store.syncClaudeApp()
+        XCTAssertEqual(status(), .needsYou)
+
+        // ✓ and ■ stick: the app's record still says waiting, but nothing new happened there.
+        store.setStatus(store.data.sessions.first { $0.id == "t9" }!, .finished)
+        store.syncClaudeApp()
+        XCTAssertEqual(status(), .finished, "the app's old record doesn't take your ✓ back")
+        store.setStatus(store.data.sessions.first { $0.id == "t9" }!, .stopped)
+        store.syncClaudeApp()
+        XCTAssertEqual(status(), .stopped, "nor your ■")
+
+        // The thread does something new (answered elsewhere and working again): it is followed again.
+        record(ago: -60, extra: "")
+        store.syncClaudeApp()
+        XCTAssertEqual(status(), .working)
+        // And a new question after that shows as Needs you.
+        record(ago: -120)
+        store.syncClaudeApp()
+        XCTAssertEqual(status(), .needsYou)
+
+        // The same for a thread read from the cloud.
+        let waiting = Online.CloudSession(id: "session_9", title: "Cloud thread", repo: "", status: .needsYou,
+                                          created: now.addingTimeInterval(-600), lastActivity: now.addingTimeInterval(-60))
+        store.syncProjectThread(waiting, folder: "agent-deck-test")
+        store.setStatus(store.data.sessions.first { $0.id == "session_9" }!, .finished)
+        store.syncProjectThread(waiting, folder: "agent-deck-test")
+        XCTAssertEqual(store.data.sessions.first { $0.id == "session_9" }?.status, .finished)
+        var again = waiting; again.lastActivity = Date().addingTimeInterval(60)
+        store.syncProjectThread(again, folder: "agent-deck-test")
+        XCTAssertEqual(store.data.sessions.first { $0.id == "session_9" }?.status, .needsYou, "a new question shows again")
+    }
 }

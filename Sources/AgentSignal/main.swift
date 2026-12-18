@@ -93,6 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 UNNotificationAction(identifier: Store.hideAction, title: "Hide them", options: []),
             ], intentIdentifiers: [])])
         }
+        // After the windows below are up, so the question about the old app comes on top.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { FromAgentDeck.retireOldApp() }
         let launchedAtLogin = NSAppleEventManager.shared().currentAppleEvent?
             .paramDescriptor(forKeyword: keyAELaunchedAsLogInItem) != nil
         if !launchedAtLogin {
@@ -198,13 +200,28 @@ struct MenuBarLabel: View {
     }
 }
 
+/// MenuBarExtra keeps the popover's views alive after it closes, so every change to the data
+/// redrew all its cards out of sight, and each redraw of a `.help()` tooltip left memory behind
+/// that was never freed (86 to 169 MB in 17 minutes of a busy agent). The popover is only drawn
+/// while it is open.
+struct PopoverHost: View {
+    @State private var open = false
+
+    var body: some View {
+        ZStack { if open { PopoverView() } }
+            .frame(width: 420, height: 680)
+            .onAppear { open = true }
+            .onDisappear { open = false }
+    }
+}
+
 struct AgentSignalApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store = Store()
 
     var body: some Scene {
         MenuBarExtra {
-            PopoverView().environment(store)
+            PopoverHost().environment(store)
         } label: {
             MenuBarLabel(store: store)
         }
