@@ -56,7 +56,7 @@ that need you. Snoozed ones aren't counted (see below).
 When a session starts waiting for you, or stops working (Working → Finished or Stopped), you
 get a pop-up:
 
-<p align="center"><img src="images/notification.png" width="256" alt="A notification: Add retries to the payment webhook · Claude Code. Finished, ready for review"></p>
+<p align="center"><img src="images/notification.png" width="256" alt="A notification: Add retries to the payment webhook · Claude. Finished, ready for review"></p>
 
 The menu bar icon also gets a **blue dot**, like unread mail. Opening the popover clears it;
 the cards that changed keep their own blue dot until you close it.
